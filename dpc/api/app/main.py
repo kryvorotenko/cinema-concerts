@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import config, db, middleware, problems, service
 from . import reports
+from . import panel
 from .jsonlog import log
 
 
@@ -49,4 +50,5 @@ app.add_middleware(
 problems.install(app)
 app.include_router(service.router)
 app.include_router(reports.router)
+app.include_router(panel.router)
 # app.include_router(your_module.router)

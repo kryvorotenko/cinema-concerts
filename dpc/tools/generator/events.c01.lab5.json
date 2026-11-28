@@ -1,0 +1,57 @@
+
+{
+  "seed": 7,
+  "start": "2026-10-12T17:00:00+00:00",
+  "minutes": 5,
+  "rate_per_minute": 8,
+  "window_minutes": 1,
+  "id_field": "event_id",
+  "time_field": "event_time",
+  "fields": {
+    "scan_id": {
+      "kind": "seq",
+      "prefix": "scan-c01-stream-",
+      "width": 4
+    },
+    "gate": {
+      "kind": "choice",
+      "values": ["gate-a", "gate-b", "gate-c"]
+    },
+    "accepted": {
+      "kind": "choice",
+      "values": [true, false],
+      "weights": [4, 1]
+    },
+    "kind": {
+      "kind": "const",
+      "value": "scan"
+    },
+    "kafka_key": {
+      "kind": "const",
+      "value": "c01-scans-test"
+    }
+  },
+  "scenarios": {
+    "normal": {},
+    "late": {
+      "late_share": 0.2,
+      "late_minutes": [1, 6]
+    },
+    "duplicates": {
+      "duplicate_share": 0.2
+    },
+    "boundary": {
+      "boundary": true
+    }
+  },
+  "tick": {
+    "after_minutes": 20,
+    "fields": {
+      "scan_id": "tick",
+      "gate": "control",
+      "accepted": false,
+      "kind": "watermark_tick",
+      "kafka_key": "c01-scans-test"
+    }
+  }
+}
