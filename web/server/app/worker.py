@@ -3,7 +3,6 @@
 
 import asyncio
 import json
-from datetime import datetime, timezone
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import uuid4
@@ -63,7 +62,7 @@ async def handle(record) -> None:
                 """
                 SELECT o.id, o.booking_id, o.user_id, o.status,
                        o.amount_cents, o.currency,
-                       b.status AS booking_status, b.hold_expires_at
+                       b.status = 'held' AND b.hold_expires_at > clock_timestamp() AS chargeable
                 FROM operations o
                 JOIN bookings b ON b.id = o.booking_id
                 WHERE o.id = %s
@@ -101,22 +100,17 @@ async def handle(record) -> None:
                 )
                 return
 
-            await conn.execute(
-                """
-                UPDATE operations
-                SET status = 'running', updated_at = now()
-                WHERE id = %s
-                """,
-                (operation_id,),
-            )
+            if operation["status"] == "pending" and operation["chargeable"]:
+                await conn.execute(
+                    """
+                    UPDATE operations
+                    SET status = 'running', version = version + 1, updated_at = now()
+                    WHERE id = %s
+                    """,
+                    (operation_id,),
+                )
 
-    if (
-        operation["status"] == "pending"
-        and (
-            operation["booking_status"] != "held"
-            or operation["hold_expires_at"] <= datetime.now(timezone.utc)
-        )
-    ):
+    if operation["status"] == "pending" and not operation["chargeable"]:
         result = {
             "status": "rejected",
             "reason": "hold_unavailable",
@@ -168,6 +162,7 @@ async def handle(record) -> None:
                     SET status = 'confirmed', version = version + 1
                     WHERE id = %s
                       AND status = 'held'
+                      AND hold_expires_at > clock_timestamp()
                     RETURNING version
                     """,
                     (operation["booking_id"],),
@@ -210,7 +205,7 @@ async def handle(record) -> None:
             await conn.execute(
                 """
                 UPDATE operations
-                SET status = %s, result = %s, updated_at = now()
+                SET status = %s, result = %s, version = version + 1, updated_at = now()
                 WHERE id = %s
                 """,
                 (status, Jsonb(result), operation_id),

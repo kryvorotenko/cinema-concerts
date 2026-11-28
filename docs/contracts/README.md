@@ -40,7 +40,7 @@ fencing_token в bookings зарезервовано за запитом ком�
 
 | Топік | Константа | Ключ повідомлення | Призначення |
 |---|---|---|---|
-| domain-events | TOPIC_DOMAIN_EVENTS | aggregate_id | Web ЛР4: hold.created/payment.requested/payment.succeeded/payment.failed/event.rescheduled |
+| domain-events | TOPIC_DOMAIN_EVENTS | aggregate_id | hold.created, payment.requested, payment.succeeded, payment.failed, payment.review_required, event.rescheduled |
 | notifications | TOPIC_NOTIFICATIONS | user_id | Web ЛР5, окрема consumer group кожного gateway |
 | ticket-telemetry | TOPIC_TICKET_TELEMETRY, EVENTS_TOPIC | gate | DPC ЛР5: події входу за [JSON Schema](ticket-telemetry.schema.json) |
 
@@ -48,8 +48,13 @@ fencing_token в bookings зарезервовано за запитом ком�
 з методички. Зміст не змінюється: accepted=true, fixed window 1 minute, key gate.
 Не створюємо паралельний топік scans і не публікуємо одну подію в обидва.
 Назва топіка не означає перенесення продажів Web до DPC.
-Точний envelope domain-events/notifications буде додано при Web ЛР4/5;
-для нього вже зафіксовані стабільний id, тип, aggregate/version/time, ключі вище.
+HTTP-маршрути оплати й опитування статусу описані в [OpenAPI ЛР4](../../web/openapi.payments.yaml).
+Платіжні події в обох топіках містять `id`, `type`, `aggregate_id`,
+`aggregate_version`, `occurred_at` і `payload`. Повторна публікація зберігає `id`.
+У `domain-events` агрегатом є бронювання, а `payload` містить `operation_id` і
+`booking_id`, для кінцевого результату також `user_id` і `result`.
+У `notifications` агрегатом є користувач, версією є `sequence_id`, а `payload`
+містить `notification_id`, `sequence_id`, `operation_id`, `booking_id`, `status` і `result`.
 
 Telemetry: event_id/performance_id/ticket_id/gate/sector_id/accepted/event_time;
 час UTC `YYYY-MM-DDTHH:mm:ss.sssZ`. Retry зберігає event_id і тіло.

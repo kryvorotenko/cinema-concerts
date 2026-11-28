@@ -1,0 +1,192 @@
+openapi: 3.1.0
+info:
+  title: C01 Payment API
+  version: 1.0.0
+servers:
+  - url: /
+paths:
+  /v1/holds/{id}/payments:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags:
+        - holds
+      operationId: startPayment
+      summary: Створити операцію оплати власного бронювання
+      security:
+        - cookieAuth: []
+      x-course: long-operation
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Повтор із тим самим ключем для того самого бронювання повертає той самий ідентифікатор операції.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+            examples:
+              normal:
+                value: {}
+      responses:
+        "202":
+          description: Операцію прийнято. Початкова відповідь повторюється для того самого ключа.
+          headers:
+            Location:
+              schema:
+                type: string
+              description: "/v1/operations/{op}"
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Operation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+
+  /v1/operations/{op}:
+    get:
+      tags:
+        - operations
+      operationId: getOperation
+      summary: Стан довгої операції, доступний лише власнику
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: op
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Стан операції
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Operation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: session
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  headers:
+    RetryAfter:
+      description: Час до наступного опитування в секундах. Для остаточного статусу заголовок відсутній.
+      schema:
+        type: integer
+        minimum: 1
+  schemas:
+    Operation:
+      type: object
+      required:
+        - id
+        - status
+        - version
+        - result
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum:
+            - pending
+            - running
+            - succeeded
+            - failed
+        version:
+          type: integer
+          minimum: 1
+        result:
+          type:
+            - object
+            - "null"
+    Problem:
+      type: object
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+  responses:
+    BadRequest:
+      description: Некоректний запит
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unauthorized:
+      description: Потрібен вхід
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Forbidden:
+      description: Запит на зміну стану відхилено перевіркою CSRF.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: Не знайдено (або чужий об'єкт)
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Conflict:
+      description: Бронювання недоступне для оплати або вже має активний платіж, списання чи операцію на перевірці.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unprocessable:
+      description: Неправильні дані або повторне використання ключа для іншого бронювання.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"

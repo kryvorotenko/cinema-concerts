@@ -6,6 +6,22 @@ from psycopg.types.json import Jsonb
 from . import config, db
 
 
+class IdempotencyConflict(ValueError):
+    pass
+
+
+async def get_operation(operation_id: str, user_id: str) -> dict | None:
+    async with db.connection() as conn:
+        cursor = await conn.execute(
+            """
+            SELECT id, status, version, result FROM operations
+            WHERE id = %s AND user_id = %s
+            """,
+            (operation_id, user_id),
+        )
+        return await cursor.fetchone()
+
+
 async def create_payment(
     booking_id: str,
     user_id: str,
@@ -18,36 +34,21 @@ async def create_payment(
         async with conn.transaction():
             cursor = await conn.execute(
                 """
-                SELECT id, booking_id
-                FROM operations
-                WHERE user_id = %s AND idempotency_key = %s
-                """,
-                (user_id, idempotency_key),
-            )
-            existing = await cursor.fetchone()
-
-            if existing:
-                if existing["booking_id"] != booking_id:
-                    raise ValueError("Idempotency-Key already used")
-                return existing["id"]
-
-            cursor = await conn.execute(
-                """
-                SELECT b.id, b.user_id, b.status,
+                SELECT b.status,
                        b.hold_expires_at, b.version, b.seats,
                        c.price_minor, c.currency
                 FROM bookings b
                 JOIN seat_categories c
                     ON c.id = b.category_id
                    AND c.screening_id = b.screening_id
-                WHERE b.id = %s
+                WHERE b.id = %s AND b.user_id = %s
                 FOR UPDATE OF b
                 """,
-                (booking_id,),
+                (booking_id, user_id),
             )
             booking = await cursor.fetchone()
 
-            if booking is None or booking["user_id"] != user_id:
+            if booking is None:
                 raise LookupError("Booking not found")
 
             cursor = await conn.execute(
@@ -62,7 +63,7 @@ async def create_payment(
 
             if existing:
                 if existing["booking_id"] != booking_id:
-                    raise ValueError("Idempotency-Key already used")
+                    raise IdempotencyConflict("Idempotency-Key already used")
                 return existing["id"]
 
             cursor = await conn.execute(
@@ -70,7 +71,8 @@ async def create_payment(
                 SELECT id
                 FROM operations
                 WHERE booking_id = %s
-                  AND status IN ('pending', 'running', 'succeeded')
+                  AND (status IN ('pending', 'running', 'succeeded')
+                       OR result @> '{"review_required": true}'::jsonb)
                 LIMIT 1
                 """,
                 (booking_id,),
@@ -80,7 +82,7 @@ async def create_payment(
                 raise ValueError("Payment already exists for this booking")
 
             cursor = await conn.execute(
-                "SELECT now() AS current_time"
+                "SELECT clock_timestamp() AS current_time"
             )
             current_time = (await cursor.fetchone())["current_time"]
 
@@ -130,7 +132,7 @@ async def create_payment(
                 existing = await cursor.fetchone()
 
                 if existing["booking_id"] != booking_id:
-                    raise ValueError("Idempotency-Key already used")
+                    raise IdempotencyConflict("Idempotency-Key already used")
                 return existing["id"]
 
             await conn.execute(
