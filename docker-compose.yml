@@ -412,9 +412,9 @@ services:
     environment:
       SIM_NAME: payment-gateway
       SIM_ROUTE: /charge
-      SIM_DELAY_MS: 2000-8000
-      SIM_REJECT_SHARE: '0.2'
-      SIM_ERROR_SHARE: '0.05'
+      SIM_DELAY_MS: ${SIM_DELAY_MS:-2000-8000}
+      SIM_REJECT_SHARE: ${SIM_REJECT_SHARE:-0.2}
+      SIM_ERROR_SHARE: ${SIM_ERROR_SHARE:-0.05}
       SIM_REJECT_REASONS: payment declined
       SIM_SEED: ${SIM_SEED:-}
       SIM_STATE_FILE: /data/state.jsonl
