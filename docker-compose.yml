@@ -356,6 +356,12 @@ services:
     command:
     - uvicorn
     - app.gateway:app
+    - --ws
+    - websockets
+    - --ws-ping-interval
+    - '10'
+    - --ws-ping-timeout
+    - '10'
     - --host
     - 0.0.0.0
     - --port
@@ -398,6 +404,12 @@ services:
     command:
     - uvicorn
     - app.gateway:app
+    - --ws
+    - websockets
+    - --ws-ping-interval
+    - '10'
+    - --ws-ping-timeout
+    - '10'
     - --host
     - 0.0.0.0
     - --port

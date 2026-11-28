@@ -4,7 +4,6 @@ Your work goes into new modules that you include below. Where each lab plugs in:
   TODO (O1.4, O1.5) routers of your topic: the main operation and the list with a cursor
   TODO (O2.1-O2.3)  invariant under concurrency, idempotency keys, fault("after_commit_before_response")
   TODO (O3.1-O3.3)  login and logout, access to objects, staff function, CORS for CLIENT_ORIGIN
-  TODO (O5.1)       POST /v1/ws-tickets; the gateway itself is app/gateway.py
   TODO (O6.3)       SIGTERM: lifecycle.start_draining(), finish started requests
 The contract of all routes is your openapi.yaml (start from openapi.example.yaml).
 """
@@ -16,7 +15,10 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import auth, cache, config, db, metrics, middleware, payments, problems, service, sessions, telemetry
+from . import (
+    auth, cache, config, db, metrics, middleware, notification_feed, payments, problems, service, sessions, telemetry,
+    ws_tickets,
+)
 from .csrf import CsrfGuard
 from .jsonlog import log
 
@@ -56,5 +58,7 @@ app.include_router(service.router)
 app.include_router(metrics.router)
 app.include_router(auth.router)
 app.include_router(payments.router)
+app.include_router(notification_feed.router)
+app.include_router(ws_tickets.router)
 telemetry.install(app)
 # app.include_router(your_module.router)
