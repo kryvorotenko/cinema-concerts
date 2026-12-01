@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="uk">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Оплата бронювання</title>
+</head>
+<body>
+    <h1>Оплата бронювання</h1>
+    <form id="login" hidden>
+        <label>Логін <input name="login" autocomplete="username" required></label>
+        <label>Пароль <input name="password" type="password" autocomplete="current-password" required></label>
+        <button>Увійти</button>
+    </form>
+    <button id="logout" hidden>Вийти</button>
+    <p id="session" role="status">Перевіряємо сесію…</p>
+    <form id="payment" hidden>
+        <label>ID бронювання <input name="hold" required></label>
+        <button id="start">Оплатити / перевірити стан</button>
+        <button id="retry" type="button" hidden>Повторити оплату після відмови</button>
+    </form>
+    <p id="status" role="status"></p>
+
+    <script type="module">
+        const api = new URL(localStorage.getItem("api") ?? "http://localhost:8080").origin;
+        const login = document.querySelector("#login");
+        const logout = document.querySelector("#logout");
+        const session = document.querySelector("#session");
+        const payment = document.querySelector("#payment");
+        const hold = payment.elements.hold;
+        const start = document.querySelector("#start");
+        const retry = document.querySelector("#retry");
+        const status = document.querySelector("#status");
+        let user;
+        let active;
+        let retryHold;
+
+        hold.value = new URLSearchParams(location.search).get("hold") ?? "";
+
+        function setUser(account, message) {
+            active?.abort();
+            active = undefined;
+            user = account;
+            login.hidden = Boolean(user);
+            logout.hidden = payment.hidden = !user;
+            start.disabled = hold.disabled = false;
+            retry.hidden = true;
+            status.textContent = "";
+            session.textContent = message ?? (user ? `Ви увійшли як ${user.name}` : "Увійдіть, щоб оплатити бронювання.");
+        }
+
+        async function request(path, options = {}, signal) {
+            const timeout = AbortSignal.timeout(15000);
+            const response = await fetch(api + path, {
+                credentials: "include",
+                ...options,
+                signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+            });
+            const data = response.status === 204 ? null : await response.json().catch(() => null);
+            if (!response.ok || (response.status !== 204 && data === null)) {
+                throw Object.assign(new Error(data?.detail ?? data?.title ?? `HTTP ${response.status}`), {response});
+            }
+            return {data, response};
+        }
+
+        function delay(response, fallback) {
+            const value = response?.headers.get("Retry-After")?.trim();
+            if (!value) return fallback;
+            if (/^\d+$/.test(value)) return Number(value) * 1000;
+            const date = Date.parse(value);
+            return Number.isFinite(date) ? Math.max(0, date - Date.now()) : fallback;
+        }
+
+        function wait(milliseconds, signal) {
+            return new Promise(resolve => {
+                const done = () => {
+                    clearTimeout(timer);
+                    signal.removeEventListener("abort", done);
+                    resolve();
+                };
+                const timer = setTimeout(done, milliseconds);
+                signal.addEventListener("abort", done, {once: true});
+            });
+        }
+
+        function temporary(error) {
+            const code = error.response?.status;
+            return !code || code === 408 || code === 429 || code >= 500 || error.response.ok;
+        }
+
+        function showOperation(operation) {
+            const {result} = operation;
+            if (operation.status === "succeeded") return "Оплату підтверджено. Квиток створено.";
+            if (result?.review_required) return "Списання потребує перевірки. Повторну оплату не запускайте.";
+            if (result?.reason === "hold_unavailable") return "Оплату відхилено. Бронювання прострочене або недоступне.";
+            if (operation.status === "failed") return `Оплату відхилено. ${result?.reason ?? "Причину не вказано."}`;
+            return operation.status === "running" ? "Платіж обробляється. Очікуємо відповідь платіжної системи."
+                : "Платіж прийнято. Очікуємо обробку.";
+        }
+
+        function operationPath(data, response) {
+            const path = `/v1/operations/${encodeURIComponent(data.id)}`;
+            if (response.headers.get("Location") !== path) throw new Error("Invalid operation location");
+            return path;
+        }
+
+        async function pay(holdId, newAttempt = false) {
+            if (!user || active || !holdId) return;
+            const controller = new AbortController();
+            const {signal} = controller;
+            active = controller;
+            const storageKey = JSON.stringify(["payment", api, user.id, holdId]);
+            let pending;
+            start.disabled = hold.disabled = true;
+            retry.hidden = true;
+            try {
+                pending = newAttempt ? null : JSON.parse(localStorage.getItem(storageKey));
+                pending ??= {key: crypto.randomUUID()};
+                localStorage.setItem(storageKey, JSON.stringify(pending));
+                let interval = 0;
+                if (!pending.path) {
+                    status.textContent = "Запускаємо оплату…";
+                    const {data, response} = await request(`/v1/holds/${encodeURIComponent(holdId)}/payments`, {
+                        method: "POST", headers: {"Idempotency-Key": pending.key},
+                    }, signal);
+                    pending.path = operationPath(data, response);
+                    localStorage.setItem(storageKey, JSON.stringify(pending));
+                    if (signal.aborted) return;
+                    status.textContent = showOperation(data);
+                    interval = delay(response, 2000);
+                }
+                while (!signal.aborted) {
+                    if (interval) await wait(interval, signal);
+                    if (signal.aborted) break;
+                    try {
+                        const {data, response} = await request(pending.path, {}, signal);
+                        if (signal.aborted) break;
+                        status.textContent = showOperation(data);
+                        if (data.status === "succeeded" || data.status === "failed") {
+                            retryHold = holdId;
+                            retry.hidden = data.status !== "failed" || Boolean(data.result?.review_required)
+                                || data.result?.reason === "hold_unavailable";
+                            break;
+                        }
+                        interval = delay(response, 2000);
+                    } catch (error) {
+                        if (signal.aborted || !temporary(error)) throw error;
+                        status.textContent = "Тимчасово не вдалося оновити стан. Перевіримо його ще раз.";
+                        interval = delay(error.response, 2000);
+                    }
+                }
+            } catch (error) {
+                if (signal.aborted) return;
+                if (error.response?.status === 401) {
+                    setUser(null, "Сесія завершилась. Увійдіть і відкрийте те саме бронювання.");
+                } else if (temporary(error)) {
+                    status.textContent = "Тимчасова проблема. Повторіть дію для цього бронювання з тим самим ключем.";
+                } else {
+                    const saved = JSON.parse(localStorage.getItem(storageKey));
+                    if (!pending?.path && saved?.key === pending?.key) localStorage.removeItem(storageKey);
+                    status.textContent = error.message;
+                }
+            } finally {
+                if (active === controller) {
+                    active = undefined;
+                    start.disabled = hold.disabled = false;
+                }
+            }
+        }
+
+        hold.oninput = () => { retry.hidden = true; };
+        payment.onsubmit = event => {
+            event.preventDefault();
+            pay(hold.value.trim());
+        };
+        retry.onclick = () => pay(retryHold, true);
+
+        login.onsubmit = async event => {
+            event.preventDefault();
+            const button = login.querySelector("button");
+            button.disabled = true;
+            try {
+                const {data} = await request("/v1/auth/login", {
+                    method: "POST", headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify(Object.fromEntries(new FormData(login))),
+                });
+                setUser(data);
+                login.reset();
+            } catch (error) {
+                session.textContent = `Не вдалося увійти. ${error.message}`;
+            } finally {
+                button.disabled = false;
+            }
+        };
+
+        logout.onclick = async () => {
+            logout.disabled = true;
+            try {
+                await request("/v1/auth/logout", {method: "POST"});
+                setUser(null);
+            } catch (error) {
+                if (error.response?.status === 401) setUser(null);
+                else session.textContent = `Не вдалося вийти. ${error.message}`;
+            } finally {
+                logout.disabled = false;
+            }
+        };
+
+        request("/v1/me").then(({data}) => setUser(data)).catch(error => {
+            setUser(null, error.response?.status === 401 ? undefined : "Не вдалося перевірити сесію. Спробуйте увійти.");
+        });
+    </script>
+</body>
+</html>

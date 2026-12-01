@@ -1,0 +1,230 @@
+asyncapi: 3.0.0
+info:
+  title: C01 Payment Events
+  version: 1.0.0
+  description: |
+    Payment events written to the PostgreSQL outbox and sent to Kafka by app.publisher.
+    Republication preserves the event ID. The Kafka key is the UTF-8 encoding of aggregate_id.
+defaultContentType: application/json
+servers:
+  compose:
+    host: broker:9092
+    protocol: kafka
+  local:
+    host: localhost:9094
+    protocol: kafka
+    description: Default host port for the Compose Kafka broker.
+channels:
+  domainEvents:
+    address: domain-events
+    description: Payment events in the shared domain topic, keyed by booking ID.
+    messages:
+      paymentRequested:
+        $ref: '#/components/messages/PaymentRequested'
+      paymentOutcome:
+        $ref: '#/components/messages/PaymentOutcome'
+  notifications:
+    address: notifications
+    description: User notifications keyed by user ID. Each gateway consumes the topic independently.
+    messages:
+      paymentNotification:
+        $ref: '#/components/messages/PaymentNotification'
+operations:
+  publishDomainEvents:
+    action: send
+    channel:
+      $ref: '#/channels/domainEvents'
+    summary: app.publisher sends pending outbox rows and marks them published after broker acknowledgement.
+  handlePaymentRequests:
+    action: receive
+    channel:
+      $ref: '#/channels/domainEvents'
+    messages:
+      - $ref: '#/channels/domainEvents/messages/paymentRequested'
+    summary: app.worker handles payment.requested and skips other types on this topic.
+    bindings:
+      kafka:
+        groupId:
+          type: string
+          enum: [worker]
+        bindingVersion: '0.5.0'
+  publishNotifications:
+    action: send
+    channel:
+      $ref: '#/channels/notifications'
+    summary: app.publisher sends notification outbox rows written by the payment worker.
+  consumeNotifications:
+    action: receive
+    channel:
+      $ref: '#/channels/notifications'
+    summary: app.gateway uses the position to deliver the user's stored notification over WebSocket.
+    bindings:
+      kafka:
+        groupId:
+          type: string
+          enum: [gateway-a, gateway-b]
+        bindingVersion: '0.5.0'
+components:
+  messages:
+    PaymentRequested:
+      name: payment.requested
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: Booking ID (aggregate_id).
+          bindingVersion: '0.5.0'
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - properties:
+              type:
+                const: payment.requested
+              payload:
+                $ref: '#/components/schemas/RequestedPayload'
+    PaymentOutcome:
+      name: PaymentOutcome
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: Booking ID (aggregate_id).
+          bindingVersion: '0.5.0'
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - $ref: '#/components/schemas/OutcomeType'
+          - properties:
+              payload:
+                $ref: '#/components/schemas/OutcomePayload'
+    PaymentNotification:
+      name: PaymentNotification
+      description: Envelope id matches notification_id and aggregate_version matches sequence_id.
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: User ID (aggregate_id).
+          bindingVersion: '0.5.0'
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/Envelope'
+          - $ref: '#/components/schemas/OutcomeType'
+          - properties:
+              payload:
+                $ref: '#/components/schemas/NotificationPayload'
+  schemas:
+    Envelope:
+      type: object
+      additionalProperties: false
+      required: [id, type, aggregate_id, aggregate_version, occurred_at, payload]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+        aggregate_id:
+          type: string
+          description: Booking ID for domain events or user ID for notifications.
+        aggregate_version:
+          type: integer
+          minimum: 1
+          description: Booking version for domain events or notification position for notifications.
+        occurred_at:
+          type: string
+          format: date-time
+        payload:
+          type: object
+    OutcomeType:
+      properties:
+        type:
+          type: string
+          enum: [payment.succeeded, payment.failed, payment.review_required]
+    RequestedPayload:
+      type: object
+      additionalProperties: false
+      required: [operation_id, booking_id]
+      properties:
+        operation_id:
+          type: string
+          format: uuid
+        booking_id:
+          type: string
+    OutcomePayload:
+      type: object
+      additionalProperties: false
+      required: [operation_id, booking_id, user_id, result]
+      properties:
+        operation_id:
+          type: string
+          format: uuid
+        booking_id:
+          type: string
+        user_id:
+          type: string
+        result:
+          $ref: '#/components/schemas/PaymentResult'
+    NotificationPayload:
+      type: object
+      additionalProperties: false
+      required: [notification_id, sequence_id, operation_id, booking_id, status, result]
+      properties:
+        notification_id:
+          type: string
+          format: uuid
+        sequence_id:
+          type: integer
+          minimum: 1
+        operation_id:
+          type: string
+          format: uuid
+        booking_id:
+          type: string
+        status:
+          type: string
+          enum: [succeeded, failed]
+          description: payment.review_required has status failed even when the external charge was accepted.
+        result:
+          $ref: '#/components/schemas/PaymentResult'
+    PaymentResult:
+      type: object
+      additionalProperties: false
+      required: [status]
+      description: |
+        An accepted charge includes effect_id, order_id, key, provider and done_at.
+        A provider decline includes reason, key and provider. A hold rejected before charging
+        includes only status and reason (hold_unavailable). If an accepted charge cannot be
+        applied to the booking, the worker adds review_required and reason
+        (booking_unavailable_after_charge). Temporary provider failures produce no terminal event.
+      properties:
+        status:
+          type: string
+          enum: [accepted, rejected]
+        effect_id:
+          type: string
+        order_id:
+          type: string
+        key:
+          type: string
+          format: uuid
+          description: Operation ID used as the provider idempotency key.
+        provider:
+          type: string
+        done_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        review_required:
+          const: true
+      if:
+        properties:
+          status:
+            const: accepted
+      then:
+        required: [effect_id, order_id, key, provider, done_at]
+        dependencies:
+          review_required: [reason]
+      else:
+        required: [reason]
