@@ -1,6 +1,7 @@
 """C01 batch report routes backed by the existing Spark runner and shared volume."""
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from . import config
 from .auth import require_token
 from .problems import Problem
 
-DATA_DIR = Path("/data/c01-lab4")
+DATA_DIR = Path(os.environ.get("DPC_REPORT_DATA_DIR", "/data/c01-lab4"))
 REPORTS_DIR = DATA_DIR / "reports"
 REFERENCE_FILE = DATA_DIR / "reference.json"
 JOB = {
@@ -20,7 +21,7 @@ JOB = {
         "--facts", (DATA_DIR / "scans").as_posix(),
         "--dim", (DATA_DIR / "performances").as_posix(),
         "--out", (REPORTS_DIR / "{run}").as_posix(),
-        "--partitions", "4",
+        "--partitions", "4", "--publish",
     ],
 }
 RUN_ID = re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{6}")
@@ -61,6 +62,57 @@ def refresh_report(response: Response) -> dict:
     return run_status(job)
 
 
+def read_published_report():
+    """Read only the report selected by the atomic pointer."""
+    pointer_path = REPORTS_DIR / "current.json"
+
+    try:
+        pointer = json.loads(
+            pointer_path.read_text(encoding="utf-8")
+        )
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        raise Problem(
+            500, "report-pointer-unreadable",
+            "Published report pointer cannot be read"
+        ) from exc
+
+    run = pointer.get("run") if isinstance(pointer, dict) else None
+
+    if not isinstance(run, str) or RUN_ID.fullmatch(run) is None:
+        raise Problem(
+            500, "report-pointer-invalid",
+            "Published report pointer is invalid"
+        )
+
+    directory = REPORTS_DIR / run
+
+    try:
+        if not (directory / "_SUCCESS").is_file():
+            raise FileNotFoundError(directory)
+
+        parts = sorted(directory.glob("part-*.json"))
+        if not parts:
+            raise FileNotFoundError(directory)
+
+        rows = []
+        for path in parts:
+            with path.open(encoding="utf-8") as part:
+                rows.extend(
+                    json.loads(line)
+                    for line in part
+                    if line.strip()
+                )
+
+    except (OSError, ValueError) as exc:
+        raise Problem(
+            500, "report-result-unreadable",
+            "Published report cannot be read"
+        ) from exc
+
+    return {"run": run, "rows": rows}
+
 @router.get("")
 def get_report() -> dict:
     payload = runner_request("GET")
@@ -71,20 +123,34 @@ def get_report() -> dict:
         if isinstance(job, dict) and job.get("script") == JOB["script"] and job.get("args") == JOB["args"]:
             status = run_status(job)
             if status["state"] == "done":
-                directory = REPORTS_DIR / status["run"]
-                try:
-                    if not (directory / "_SUCCESS").is_file():
-                        raise FileNotFoundError(directory)
-                    rows = []
-                    for path in sorted(directory.glob("part-*.json")):
-                        with path.open(encoding="utf-8") as part:
-                            rows.extend(json.loads(line) for line in part if line.strip())
-                    status["result"] = {"rows": rows}
-                except (OSError, ValueError) as exc:
-                    raise Problem(500, "report-result-unreadable", "Report result cannot be read") from exc
+                published = read_published_report()
+                if published is None or published["run"] != status["run"]:
+                    raise Problem(
+                        500,
+                        "report-not-published",
+                        "Completed report is not published"
+                    )
+                status["result"] = {"rows": published["rows"]}
             return status
     return {"state": "idle", "run": None, "result": None}
 
+
+@router.get("/published")
+def get_published_report() -> dict:
+    published = read_published_report()
+
+    if published is None:
+        raise Problem(
+            404,
+            "report-not-published",
+            "No completed report has been published yet"
+        )
+
+    return {
+        "state": "done",
+        "run": published["run"],
+        "result": {"rows": published["rows"]},
+    }
 
 @router.get("/reference")
 def get_reference() -> dict:

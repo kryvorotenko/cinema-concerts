@@ -40,6 +40,23 @@ def main():
 
         print("O4.5 DATA CHECK: PASS", flush=True)
 
+        from report import build
+
+        output = "/data/c01-lab4-large/o45-recovered-report"
+        performances = spark.read.parquet(
+            "/data/c01-lab4-large/performances"
+        )
+        report = build(scans, performances)
+
+        report.write.mode("error").option(
+            "ignoreNullFields", "false"
+        ).json(output)
+
+        print(
+            f"O4.5 FULL REPORT WRITTEN: {output}",
+            flush=True,
+        )
+
     finally:
         spark.stop()
 
