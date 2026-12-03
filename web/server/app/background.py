@@ -5,9 +5,11 @@ import signal
 from collections.abc import Awaitable, Callable
 
 from .jsonlog import log
+from .telemetry import install
 
 
 def run(main: Callable[[asyncio.Event], Awaitable[None]]) -> None:
+    install()
     async def wrapper() -> None:
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()

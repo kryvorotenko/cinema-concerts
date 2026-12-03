@@ -1,6 +1,8 @@
 import asyncio
 
-from . import background, broker, db
+from opentelemetry.trace import SpanKind
+
+from . import background, broker, config, db, telemetry
 from .faults import fault
 from .jsonlog import log
 
@@ -24,7 +26,8 @@ async def publish_batch(producer) -> int:
                     aggregate_id,
                     aggregate_version,
                     payload,
-                    occurred_at
+                    occurred_at,
+                    trace_context
                 FROM outbox
                 WHERE published_at IS NULL
                 ORDER BY occurred_at, id
@@ -48,12 +51,25 @@ async def publish_batch(producer) -> int:
 
                 fault("publisher_before_send")
 
-                await broker.send(
-                    producer,
-                    topic=row["topic"],
-                    key=row["aggregate_id"],
-                    value=event,
-                )
+                with telemetry.tracer.start_as_current_span(
+                    "payment.kafka publish",
+                    context=telemetry.propagator.extract(row["trace_context"] or {}),
+                    kind=SpanKind.PRODUCER,
+                    attributes={"messaging.destination.name": row["topic"], "messaging.message.id": row["id"]},
+                ):
+                    headers = telemetry.carrier()
+                    if row["event_type"].startswith("payment."):
+                        subject = "users" if row["topic"] == config.TOPIC_NOTIFICATIONS else "bookings"
+                        headers.update({
+                            "content-type": "application/json",
+                            "ce_specversion": "1.0",
+                            "ce_id": event["id"],
+                            "ce_type": event["type"],
+                            "ce_source": "urn:c01:web:payments",
+                            "ce_subject": f"{subject}/{event['aggregate_id']}",
+                            "ce_time": event["occurred_at"],
+                        })
+                    await broker.send(producer, topic=row["topic"], key=row["aggregate_id"], value=event, headers=headers)
 
                 await conn.execute(
                     """

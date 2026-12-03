@@ -268,6 +268,8 @@ services:
       FAULTS: 'on'
       INSTANCE: worker
       GROUP_ID: worker
+      PAYMENT_MAX_ATTEMPTS: ${PAYMENT_MAX_ATTEMPTS:-3}
+      PAYMENT_RETRY_SECONDS: ${PAYMENT_RETRY_SECONDS:-3}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -418,6 +420,8 @@ services:
       SIM_REJECT_REASONS: payment declined
       SIM_SEED: ${SIM_SEED:-}
       SIM_STATE_FILE: /data/state.jsonl
+      OTEL_ENABLED: ${OTEL_ENABLED:-off}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     volumes:
     - simdata:/data
     ports:

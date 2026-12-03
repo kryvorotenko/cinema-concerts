@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 
-from . import config, db
+from . import config, db, telemetry
 
 
 class IdempotencyConflict(ValueError):
@@ -135,24 +135,28 @@ async def create_payment(
                     raise IdempotencyConflict("Idempotency-Key already used")
                 return existing["id"]
 
-            await conn.execute(
-                """
-                INSERT INTO outbox
-                    (id, topic, event_type, aggregate_id,
-                     aggregate_version, payload)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                """,
-                (
-                    str(uuid4()),
-                    config.TOPIC_DOMAIN_EVENTS,
-                    "payment.requested",
-                    booking_id,
-                    booking["version"],
-                    Jsonb({
-                        "operation_id": operation_id,
-                        "booking_id": booking_id,
-                    }),
-                ),
-            )
+            with telemetry.tracer.start_as_current_span(
+                "payment.outbox", attributes={"payment.operation_id": operation_id},
+            ):
+                await conn.execute(
+                    """
+                    INSERT INTO outbox
+                        (id, topic, event_type, aggregate_id,
+                         aggregate_version, payload, trace_context)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        str(uuid4()),
+                        config.TOPIC_DOMAIN_EVENTS,
+                        "payment.requested",
+                        booking_id,
+                        booking["version"],
+                        Jsonb({
+                            "operation_id": operation_id,
+                            "booking_id": booking_id,
+                        }),
+                        Jsonb(telemetry.carrier()),
+                    ),
+                )
 
             return operation_id

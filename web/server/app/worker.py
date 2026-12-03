@@ -8,8 +8,9 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from psycopg.types.json import Jsonb
+from opentelemetry.trace import SpanKind
 
-from . import background, broker, config, db
+from . import background, broker, config, db, payment_delivery, telemetry
 from .faults import fault
 from .jsonlog import log
 
@@ -29,6 +30,7 @@ def charge(operation: dict) -> dict:
         headers={
             "Content-Type": "application/json",
             "Idempotency-Key": operation["id"],
+            **telemetry.carrier(),
         },
         method="POST",
     )
@@ -116,7 +118,8 @@ async def handle(record) -> None:
             "reason": "hold_unavailable",
         }
     else:
-        result = await asyncio.to_thread(charge, operation)
+        with telemetry.tracer.start_as_current_span("payment.simulator POST /charge", kind=SpanKind.CLIENT):
+            result = await asyncio.to_thread(charge, operation)
         fault("after_external_before_commit")
 
 
@@ -215,8 +218,8 @@ async def handle(record) -> None:
                 """
                 INSERT INTO outbox
                     (id, topic, event_type, aggregate_id,
-                     aggregate_version, payload)
-                VALUES (%s, %s, %s, %s, %s, %s)
+                     aggregate_version, payload, trace_context)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     str(uuid4()),
@@ -230,6 +233,7 @@ async def handle(record) -> None:
                         "user_id": operation["user_id"],
                         "result": result,
                     }),
+                    Jsonb(telemetry.carrier()),
                 ),
             )
 
@@ -265,8 +269,8 @@ async def handle(record) -> None:
                 """
                 INSERT INTO outbox
                     (id, topic, event_type, aggregate_id,
-                     aggregate_version, payload)
-                VALUES (%s, %s, %s, %s, %s, %s)
+                     aggregate_version, payload, trace_context)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     notification_id,
@@ -279,6 +283,7 @@ async def handle(record) -> None:
                         "sequence_id": sequence_id,
                         **notification_payload,
                     }),
+                    Jsonb(telemetry.carrier()),
                 ),
             )
 
@@ -294,14 +299,30 @@ async def handle(record) -> None:
     log("payment.processed", operation_id=operation_id, status=status)
 
 
+async def handle_traced(record) -> None:
+    headers = {name: value.decode("utf-8", errors="replace") for name, value in record.headers
+               if name in ("traceparent", "tracestate") and value is not None}
+    with telemetry.tracer.start_as_current_span(
+        "payment.kafka process", context=telemetry.propagator.extract(headers), kind=SpanKind.CONSUMER,
+        attributes={"messaging.destination.name": record.topic},
+    ):
+        await handle(record)
+
+
+async def consume(record) -> None:
+    await payment_delivery.process(record, HANDLER, handle_traced)
+
+
 async def main(stop: asyncio.Event) -> None:
+    if config.PAYMENT_MAX_ATTEMPTS < 1 or not 0 < config.PAYMENT_RETRY_SECONDS < float("inf"):
+        raise ValueError("Payment retry limit and delay must be positive")
     await db.open_pool()
 
     task = asyncio.create_task(
         broker.consume(
             config.TOPIC_DOMAIN_EVENTS,
             config.GROUP_ID,
-            handle,
+            consume,
         )
     )
     stopping = asyncio.create_task(stop.wait())

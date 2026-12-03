@@ -47,7 +47,7 @@ app.add_middleware(
     allow_origins=[config.CLIENT_ORIGIN],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-    allow_headers=["Content-Type", "Idempotency-Key", "If-Match", "X-Request-ID"],
+    allow_headers=["Content-Type", "Idempotency-Key", "If-Match", "X-Request-ID", "traceparent", "tracestate"],
     expose_headers=["Location", "ETag", "Retry-After", "X-Request-ID", "X-Instance", "Idempotent-Replayed"],
 )
 middleware.install(app)

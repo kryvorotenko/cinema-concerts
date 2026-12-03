@@ -4,7 +4,8 @@ info:
   version: 1.0.0
   description: |
     Payment events written to the PostgreSQL outbox and sent to Kafka by app.publisher.
-    Republication preserves the event ID. The Kafka key is the UTF-8 encoding of aggregate_id.
+    CloudEvents 1.0 binary mode stores metadata in Kafka headers and JSON event data in the value.
+    Republication preserves the CloudEvents attributes and value. The Kafka key is the UTF-8 encoding of aggregate_id.
 defaultContentType: application/json
 servers:
   compose:
@@ -57,6 +58,8 @@ components:
   messages:
     PaymentRequested:
       name: payment.requested
+      headers:
+        $ref: '#/components/schemas/CloudEventHeaders'
       bindings:
         kafka:
           key:
@@ -73,6 +76,8 @@ components:
                 $ref: '#/components/schemas/RequestedPayload'
     PaymentOutcome:
       name: PaymentOutcome
+      headers:
+        $ref: '#/components/schemas/CloudEventHeaders'
       bindings:
         kafka:
           key:
@@ -88,6 +93,8 @@ components:
                 $ref: '#/components/schemas/OutcomePayload'
     PaymentNotification:
       name: PaymentNotification
+      headers:
+        $ref: '#/components/schemas/CloudEventHeaders'
       description: Envelope id matches notification_id and aggregate_version matches sequence_id.
       bindings:
         kafka:
@@ -103,6 +110,34 @@ components:
               payload:
                 $ref: '#/components/schemas/NotificationPayload'
   schemas:
+    CloudEventHeaders:
+      type: object
+      required: [content-type, ce_specversion, ce_id, ce_type, ce_source, ce_subject, ce_time]
+      properties:
+        content-type:
+          const: application/json
+        ce_specversion:
+          const: '1.0'
+        ce_id:
+          type: string
+          format: uuid
+          description: Same as the event data id.
+        ce_type:
+          type: string
+          enum: [payment.requested, payment.succeeded, payment.failed, payment.review_required]
+          description: Same as the event data type.
+        ce_source:
+          const: 'urn:c01:web:payments'
+        ce_subject:
+          type: string
+          pattern: '^(bookings|users)/.+$'
+        ce_time:
+          type: string
+          format: date-time
+        traceparent:
+          type: string
+        tracestate:
+          type: string
     Envelope:
       type: object
       additionalProperties: false
