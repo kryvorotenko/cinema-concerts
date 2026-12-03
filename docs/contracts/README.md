@@ -58,6 +58,9 @@ CloudEvents 1.0 використовує бінарний режим Kafka: ат
 `booking_id`, для кінцевого результату також `user_id` і `result`.
 У `notifications` агрегатом є користувач, версією є `sequence_id`, а `payload`
 містить `notification_id`, `sequence_id`, `operation_id`, `booking_id`, `status` і `result`.
+Web ЛР5 використовує чинні оренди WebSocket-зʼєднань для адресної доставки шлюзами.
+SSE (`/v1/sse`) читає ту саму користувацьку історію за `Last-Event-ID`.
+Після HTTP 410 клієнт бере нову позицію та актуальні записи з `/v1/me/notifications/snapshot`.
 
 Telemetry: event_id/performance_id/ticket_id/gate/sector_id/accepted/event_time;
 час UTC `YYYY-MM-DDTHH:mm:ss.sssZ`. Retry зберігає event_id і тіло.
