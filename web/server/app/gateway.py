@@ -3,12 +3,15 @@ import contextlib
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 import psycopg
 from aiokafka.structs import ConsumerRecord
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 
-from . import broker, config, db, metrics, middleware, notification_feed, problems, service, telemetry, ws_tickets
+from . import (broker, config, db, gateway_registry, metrics, middleware, notification_feed, notification_sse,
+               problems, service, telemetry, ws_tickets)
 from .jsonlog import log
 
 BUFFER_SIZE = 32
@@ -19,6 +22,7 @@ SESSION_CHECK_INTERVAL = 1
 class Connection:
     def __init__(self, socket: WebSocket, session_hash: str, user_id: str, position: int) -> None:
         self.socket = socket
+        self.id = uuid4()
         self.session_hash = session_hash
         self.user_id = user_id
         self.position = position
@@ -54,7 +58,13 @@ class Connection:
         while not self.closed.is_set():
             through = await self.pending.get()
             while self.position < through and not self.closed.is_set():
-                items = await notification_feed.page(self.user_id, self.position, through)
+                try:
+                    items = await notification_feed.page(self.user_id, self.position, through)
+                except problems.Problem as exc:
+                    if exc.status != 410:
+                        raise
+                    self.close(1013)
+                    return
                 if not items:
                     break
                 for item in items:
@@ -80,6 +90,8 @@ async def on_message(record: ConsumerRecord) -> None:
         log("gateway.invalid_notification", partition=record.partition, offset=record.offset)
         return
     if type(position) is not int or not 0 < position < 2**63 or user_id != event.get("aggregate_id"):
+        return
+    if user_id not in connections or not any(row["gateway"] == config.INSTANCE for row in await gateway_registry.routes(user_id)):
         return
     for connection in connections.get(user_id, ()):
         connection.offer(position)
@@ -109,6 +121,8 @@ async def _watch_sessions() -> None:
                     (list({connection.session_hash for connection in active}),),
                 )
                 valid = {row["token_hash"] for row in await cursor.fetchall()}
+                renewed = await gateway_registry.renew(conn, [connection for connection in active
+                                                            if connection.session_hash in valid and not connection.closed.is_set()])
         except (psycopg.Error, OSError) as exc:
             log("gateway.session_check_error", error=type(exc).__name__)
             for connection in active:
@@ -117,6 +131,8 @@ async def _watch_sessions() -> None:
         for connection in active:
             if connection.session_hash not in valid:
                 connection.close(1008)
+            elif connection.id not in renewed:
+                connection.close(1013)
 
 
 @asynccontextmanager
@@ -138,10 +154,13 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(CORSMiddleware, allow_origins=[config.CLIENT_ORIGIN], allow_credentials=True,
+                   allow_methods=["GET"], allow_headers=["Last-Event-ID"])
 middleware.install(app)
 problems.install(app)
 app.include_router(service.router)
 app.include_router(metrics.router)
+app.include_router(notification_sse.router)
 telemetry.install(app)
 
 
@@ -159,10 +178,12 @@ async def notifications(socket: WebSocket) -> None:
     user_id = session["user_id"]
     position = await notification_feed.head(user_id)
     connection = Connection(socket, session["session_hash"], user_id, position)
-    group = connections.setdefault(user_id, set())
-    group.add(connection)
+    group = None
     tasks = []
     try:
+        await gateway_registry.register(connection.id, user_id)
+        group = connections.setdefault(user_id, set())
+        group.add(connection)
         await socket.accept()
         log("ws.opened", user_id=user_id)
         reader = asyncio.create_task(connection.receive())
@@ -183,10 +204,15 @@ async def notifications(socket: WebSocket) -> None:
         with contextlib.suppress(RuntimeError, TimeoutError, WebSocketDisconnect):
             await asyncio.wait_for(socket.close(code=1011), timeout=SEND_TIMEOUT)
     finally:
-        group.remove(connection)
-        if not group:
-            del connections[user_id]
+        if group is not None:
+            group.remove(connection)
+            if not group:
+                del connections[user_id]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        try:
+            await gateway_registry.remove(connection.id)
+        except (psycopg.Error, OSError) as exc:
+            log("gateway.registry_remove_error", error=type(exc).__name__)
         log("ws.closed", user_id=user_id, code=connection.close_code)

@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import (
-    auth, cache, config, db, metrics, middleware, notification_feed, payments, problems, service, sessions, telemetry,
+    auth, cache, config, db, gateway_registry, metrics, middleware, notification_feed, payments, problems, service, sessions, telemetry,
     ws_tickets,
 )
 from .csrf import CsrfGuard
@@ -27,14 +27,18 @@ from .jsonlog import log
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await db.open_pool()
     session_cleanup = asyncio.create_task(sessions.purge_forever())
+    notification_cleanup = asyncio.create_task(notification_feed.prune_forever())
 
     log("app.started")
     try:
         yield
     finally:
         session_cleanup.cancel()
+        notification_cleanup.cancel()
         with suppress(asyncio.CancelledError):
             await session_cleanup
+        with suppress(asyncio.CancelledError):
+            await notification_cleanup
         await cache.close()
         await db.close_pool()
 
@@ -59,6 +63,7 @@ app.include_router(metrics.router)
 app.include_router(auth.router)
 app.include_router(payments.router)
 app.include_router(notification_feed.router)
+app.include_router(gateway_registry.router)
 app.include_router(ws_tickets.router)
 telemetry.install(app)
 # app.include_router(your_module.router)

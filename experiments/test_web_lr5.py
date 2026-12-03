@@ -6,8 +6,12 @@ import socket
 import struct
 import subprocess
 import unittest
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from datetime import datetime, timezone
+from time import monotonic, sleep
+from urllib.request import Request, urlopen
 from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
@@ -297,8 +301,20 @@ async def check():
     socket = StalledSocket()
     consume = AsyncMock(return_value={"session_hash": "session", "user_id": "user"})
     head = AsyncMock(return_value=0)
-    with patch.object(gateway.ws_tickets, "consume", consume), patch.object(gateway.notification_feed, "head", head):
+    registering = asyncio.Event()
+    registered = asyncio.Event()
+
+    async def register(*args):
+        registering.set()
+        await registered.wait()
+
+    with (patch.object(gateway.ws_tickets, "consume", consume), patch.object(gateway.notification_feed, "head", head),
+          patch.object(gateway.gateway_registry, "register", register),
+          patch.object(gateway.gateway_registry, "remove", AsyncMock())):
         task = asyncio.create_task(gateway.notifications(socket))
+        await asyncio.wait_for(registering.wait(), 1)
+        assert "user" not in gateway.connections
+        registered.set()
         await asyncio.wait_for(socket.writing.wait(), 1)
         slow = next(iter(gateway.connections["user"]))
         for position in range(1, gateway.BUFFER_SIZE + 2):
@@ -317,6 +333,204 @@ async def check():
 
 asyncio.run(check())
 """)
+        with self.ws(settings.gateway_a) as first:
+            self.hello(first)
+            before = self.notification(first, self.pay())["position"]
+        with self.ws(settings.gateway_b) as observer:
+            self.hello(observer)
+            missed = self.notification(observer, self.pay())
+        with self.ws(settings.gateway_a) as resumed:
+            self.hello(resumed)
+            self.assertEqual(self.history(before, self.head()), [missed])
+
+    def wait_for(self, read, predicate, seconds=25):
+        deadline = monotonic() + seconds
+        result = None
+        while monotonic() < deadline:
+            try:
+                result = read()
+                if predicate(result):
+                    return result
+            except OSError as exc:
+                result = exc
+            sleep(0.2)
+        self.fail(f"Timed out, last observation: {result!r}")
+
+    def presence(self):
+        status, _, data = self.http("/v1/me/presence", cookie=self.cookie)
+        self.assertEqual(status, 200)
+        return data
+
+    def wait_gateway(self, url):
+        base = url.replace("wss://", "https://").replace("ws://", "http://")
+        self.wait_for(lambda: request(base, "/ready")[0], lambda status: status == 200)
+
+    def prune(self):
+        self.compose("exec", "-T", "app-a", "python", "-", data="""
+import asyncio
+from app import db, notification_feed
+async def run():
+    await db.open_pool()
+    try:
+        await notification_feed.prune()
+    finally:
+        await db.close_pool()
+asyncio.run(run())
+""")
+
+    def test_registry_lease_presence_and_crash(self):
+        self.assertEqual(self.http("/v1/me/presence")[0], 401)
+        self.assertFalse(self.presence()["online"])
+        with self.ws(settings.gateway_a) as a, self.ws(settings.gateway_b) as b, self.ws(settings.gateway_b) as extra:
+            for ws in (a, b, extra):
+                self.hello(ws)
+            self.assertEqual(self.presence()["connections"], 3)
+            extra.close()
+            self.wait_for(self.presence, lambda result: result["connections"] == 2)
+            lease = f"FROM web_gateway_connections WHERE user_id = '{self.user}' AND gateway = 'gateway-a'"
+            started = monotonic()
+            self.compose("kill", "-s", "SIGKILL", "gateway-a")
+            try:
+                with self.assertRaises(ConnectionClosed):
+                    a.recv(timeout=5)
+                self.assertEqual(self.presence()["connections"], 2)
+                self.assertEqual(self.sql(f"SELECT count(*) {lease};"), "1")
+                remaining = self.wait_for(self.presence, lambda result: result["connections"] == 1)
+                self.assertEqual(remaining["gateways"], [{"gateway": "gateway-b", "connections": 1}])
+                delay = round(monotonic() - started, 2)
+                self.assertEqual(self.sql(f"SELECT count(*) {lease};"), "1")
+                self.prune()
+                self.assertEqual(self.sql(f"SELECT count(*) {lease};"), "0")
+                self.notification(b, self.pay())
+            finally:
+                self.compose("start", "gateway-a")
+            self.wait_gateway(settings.gateway_a)
+            with self.ws(settings.gateway_a) as restored:
+                self.hello(restored)
+                self.assertEqual(self.presence()["connections"], 2)
+                operation = self.pay()
+                self.assertEqual(self.notification(restored, operation), self.notification(b, operation))
+        self.wait_for(self.presence, lambda result: not result["online"])
+        print(f"Registry: stale route became invisible after {delay}s; cleanup removed it; reconnect restored routing", flush=True)
+
+    def sse(self, after=0, last=None):
+        headers = {"Cookie": self.cookie, "Origin": settings.origin}
+        if last is not None:
+            headers["Last-Event-ID"] = str(last)
+        return urlopen(Request(settings.api + f"/v1/sse?after={after}", headers=headers), timeout=15)
+
+    def next_sse(self, stream):
+        fields = {}
+        while line := stream.readline().decode().strip("\r\n"):
+            if not line.startswith(":"):
+                name, _, value = line.partition(": ")
+                fields[name] = value
+        if not fields:
+            return None
+        return int(fields["id"]), json.loads(fields["data"])
+
+    def sse_notification(self, stream, operation):
+        for _ in range(4):
+            record = self.next_sse(stream)
+            if record:
+                position, data = record
+                self.assertEqual(data["position"], position)
+                self.assertEqual(data["payload"]["operation_id"], operation)
+                return position
+        self.fail("No SSE notification")
+
+    def test_sse_delivery_and_last_event_id(self):
+        self.assertEqual(self.http("/v1/sse")[0], 401)
+        self.assertEqual(self.http("/v1/sse", cookie=self.cookie, headers={"Origin": "http://invalid.test"})[0], 403)
+        with self.sse() as stream:
+            self.assertEqual(stream.headers.get_content_type(), "text/event-stream")
+            self.assertEqual(stream.headers["Access-Control-Allow-Origin"], settings.origin)
+            first = self.sse_notification(stream, self.pay())
+        operation = self.pay()
+        with self.sse(last=first) as stream:
+            second = self.sse_notification(stream, operation)
+            self.assertGreater(second, first)
+        self.assertEqual([item["position"] for item in self.history(0, self.head())], [first, second])
+
+    def test_retention_snapshot_and_resume(self):
+        with self.ws(settings.gateway_b) as ws:
+            self.hello(ws)
+            expired = self.notification(ws, self.pay())["position"]
+            latest = self.notification(ws, self.pay())["position"]
+        self.sql(f"UPDATE notifications SET created_at = now() - interval '30 days' WHERE sequence_id = {expired};")
+        self.prune()
+        for path in ("/v1/me/notifications?after=0", "/v1/sse?after=0"):
+            status, headers, _ = self.http(path, cookie=self.cookie)
+            self.assertEqual(status, 410)
+            self.assertEqual(headers["Cache-Control"], "no-store")
+        status, _, snapshot = self.http("/v1/me/notifications/snapshot", cookie=self.cookie)
+        self.assertEqual(status, 200)
+        self.assertEqual(snapshot["position"], latest)
+        self.assertEqual([item["position"] for item in snapshot["items"]], [latest])
+        self.assertEqual([item["position"] for item in self.history(expired, latest)], [latest])
+        self.sql(f"UPDATE notifications SET created_at = now() - interval '30 days' WHERE sequence_id = {latest};")
+        self.prune()
+        self.assertEqual(self.head(), latest)
+        self.assertEqual(self.http("/v1/me/notifications/snapshot", cookie=self.cookie)[2], {"items": [], "position": latest})
+        with self.sse(last=latest) as stream:
+            recovered = self.sse_notification(stream, self.pay())
+        self.assertGreater(recovered, latest)
+        self.assertEqual([item["position"] for item in self.history(latest, recovered)], [recovered])
+
+    def open_client(self, stack):
+        ws = stack.enter_context(self.ws(settings.proxy))
+        return self.hello(ws), ws
+
+    def memory(self):
+        ids = [self.compose("ps", "-q", name) for name in ("gateway-a", "gateway-b")]
+        lines = subprocess.check_output(["docker", "stats", "--no-stream", "--format", "{{json .}}", *ids],
+                                        text=True, timeout=20).splitlines()
+        return {row["Name"].split("-gateway-")[-1][0]: row["MemUsage"].split(" / ")[0]
+                for row in map(json.loads, lines)}
+
+    def test_load_100_connections(self):
+        if not settings.load:
+            self.skipTest("Pass --load for the connection experiments")
+        baseline = self.memory()
+        with ExitStack() as stack:
+            sockets = [self.open_client(stack) for _ in range(100)]
+            distribution = dict(sorted(Counter(gateway for gateway, _ in sockets).items()))
+            self.assertEqual(distribution, {"gateway-a": 50, "gateway-b": 50})
+            self.assertEqual(self.presence()["connections"], 100)
+            loaded = self.memory()
+            operation = self.pay()
+            for _, ws in sockets:
+                self.notification(ws, operation)
+        self.wait_for(self.presence, lambda result: not result["online"])
+        print(f"Load: {distribution}, memory before={baseline}, memory under load={loaded}, delivered=100/100", flush=True)
+
+    def test_least_conn_restart_20_connections(self):
+        if not settings.load:
+            self.skipTest("Pass --load for the connection experiments")
+        self.wait_gateway(settings.gateway_a)
+        self.wait_gateway(settings.gateway_b)
+        sleep(2.2)
+        with ExitStack() as stack:
+            before = [self.open_client(stack) for _ in range(20)]
+            initial = Counter(gateway for gateway, _ in before)
+            self.assertEqual(initial, {"gateway-a": 10, "gateway-b": 10})
+            self.compose("restart", "gateway-a")
+            for gateway, ws in before:
+                if gateway == "gateway-a":
+                    with self.assertRaises(ConnectionClosed):
+                        ws.recv(timeout=10)
+                else:
+                    self.assertTrue(ws.ping().wait(3))
+            self.wait_gateway(settings.gateway_a)
+            sleep(2.2)
+            survivors = [(gateway, ws) for gateway, ws in before if gateway == "gateway-b"]
+            clients = survivors + [self.open_client(stack) for _ in range(10)]
+            after = Counter(gateway for gateway, _ in clients)
+            self.assertEqual(after, {"gateway-a": 10, "gateway-b": 10})
+            operation = self.pay()
+            for _, ws in clients:
+                self.notification(ws, operation)
+        print(f"Least connections: before={dict(initial)}, after={dict(after)}, original survivors={len(survivors)}", flush=True)
 
 
 if __name__ == "__main__":
@@ -327,5 +541,6 @@ if __name__ == "__main__":
     parser.add_argument("--gateway-a", default="ws://localhost:28092")
     parser.add_argument("--gateway-b", default="ws://localhost:28093")
     parser.add_argument("--origin", default="http://localhost:8081")
+    parser.add_argument("--load", action="store_true")
     settings, tests = parser.parse_known_args()
     unittest.main(argv=[__file__, *tests], verbosity=2)

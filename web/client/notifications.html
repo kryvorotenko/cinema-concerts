@@ -14,12 +14,16 @@
         <button type="button" id="logout">Вийти</button>
     </form>
     <p id="status" role="status">Підключення…</p>
+    <label>Канал <select id="channel"><option value="ws">WebSocket</option><option value="sse">SSE</option></select></label>
+    <p id="presence" role="status"></p>
     <ol id="feed" aria-live="polite"></ol>
 
     <script type="module">
         const api = localStorage.getItem("api") ?? "http://localhost:8080";
         const status = document.querySelector("#status");
         const feed = document.querySelector("#feed");
+        const channel = document.querySelector("#channel");
+        const presence = document.querySelector("#presence");
         let position = 0;
         let subscription;
         let loginPending = false;
@@ -46,13 +50,32 @@
             position = item.position;
         }
 
-        function stop() {
+        function disconnect() {
             const previous = subscription;
             subscription = undefined;
             previous?.abort.abort();
             if (previous?.socket?.readyState < WebSocket.CLOSING) previous.socket.close();
+            previous?.stream?.close();
+            presence.textContent = "";
+        }
+
+        function stop() {
+            disconnect();
             position = 0;
             feed.replaceChildren();
+        }
+
+        function replaceFeed(snapshot) {
+            feed.replaceChildren();
+            position = 0;
+            snapshot.items.forEach(apply);
+            position = snapshot.position;
+        }
+
+        async function recover(error, current, options) {
+            if (error.status !== 410) throw error;
+            const snapshot = await request("/v1/me/notifications/snapshot", options);
+            if (current()) replaceFeed(snapshot);
         }
 
         async function connect() {
@@ -63,11 +86,43 @@
             const retry = () => {
                 if (!current()) return;
                 state.abort.abort();
+                state.stream?.close();
                 status.textContent = "З’єднання втрачено. Перепідключення…";
                 setTimeout(() => { if (subscription === state) connect(); }, 1000);
             };
+            const showPresence = async () => {
+                try {
+                    const result = await request("/v1/me/presence", options);
+                    if (current()) presence.textContent = result.online ? `Активні WebSocket-з’єднання: ${result.connections}` : "WebSocket-з’єднань немає";
+                } catch {
+                    if (current()) presence.textContent = "";
+                }
+                if (current()) setTimeout(() => { if (current()) showPresence(); }, 3000);
+            };
             status.textContent = "Підключення…";
             try {
+                if (channel.value === "sse") {
+                    try {
+                        await request(`/v1/me/notifications?after=${position}&through=0`, options);
+                    } catch (error) {
+                        await recover(error, current, options);
+                    }
+                    if (!current()) return;
+                    const stream = state.stream = new EventSource(new URL(`/v1/sse?after=${position}`, api), {withCredentials: true});
+                    stream.onopen = () => {
+                        if (current()) status.textContent = "Підключено через SSE";
+                    };
+                    stream.addEventListener("notification", event => { if (current()) apply(JSON.parse(event.data)); });
+                    stream.addEventListener("reset", event => { if (current()) replaceFeed(JSON.parse(event.data)); });
+                    stream.addEventListener("session-ended", () => {
+                        if (!current()) return;
+                        stop();
+                        status.textContent = "Сесія завершилась. Увійдіть знову.";
+                    });
+                    stream.onerror = retry;
+                    showPresence();
+                    return;
+                }
                 const {ticket} = await request("/v1/ws-tickets", {...options, method: "POST"});
                 if (!current()) return;
                 const url = new URL("/v1/ws", api);
@@ -92,16 +147,21 @@
                     if (message.type !== "hello") return;
                     try {
                         const {position: head} = await request("/v1/me/notifications/head", options);
-                        while (current() && position < head) {
-                            const {items} = await request(`/v1/me/notifications?after=${position}&through=${head}`, options);
-                            if (!current() || !items.length) break;
-                            items.forEach(apply);
+                        try {
+                            while (current() && position < head) {
+                                const {items} = await request(`/v1/me/notifications?after=${position}&through=${head}`, options);
+                                if (!current() || !items.length) break;
+                                items.forEach(apply);
+                            }
+                        } catch (error) {
+                            await recover(error, current, options);
                         }
                         if (!current()) return;
                         state.buffer.sort((a, b) => a.position - b.position).forEach(apply);
                         state.buffer = [];
                         state.replaying = false;
                         status.textContent = `Підключено до ${message.gateway}`;
+                        showPresence();
                     } catch {
                         if (current()) socket.close();
                     }
@@ -143,6 +203,12 @@
             } catch (error) {
                 status.textContent = error.status === 401 ? "Ви вийшли." : `Помилка виходу · ${error.message}`;
             }
+        };
+
+        channel.onchange = () => {
+            if (loginPending) return;
+            disconnect();
+            connect();
         };
 
         connect();
