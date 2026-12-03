@@ -51,6 +51,9 @@ fencing_token в bookings зарезервовано за запитом ком�
 HTTP-маршрути оплати й опитування статусу описані в [OpenAPI ЛР4](../../web/openapi.payments.yaml).
 Платіжні події в обох топіках містять `id`, `type`, `aggregate_id`,
 `aggregate_version`, `occurred_at` і `payload`. Повторна публікація зберігає `id`.
+CloudEvents 1.0 використовує бінарний режим Kafka: атрибути `ce_*` передаються
+в заголовках, а ключ і JSON залишаються сумісними зі шлюзами ЛР5.
+Деталі — в [AsyncAPI](../../web/asyncapi.yaml).
 У `domain-events` агрегатом є бронювання, а `payload` містить `operation_id` і
 `booking_id`, для кінцевого результату також `user_id` і `result`.
 У `notifications` агрегатом є користувач, версією є `sequence_id`, а `payload`
