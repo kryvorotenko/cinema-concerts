@@ -63,6 +63,19 @@ STATE_FILE = os.environ.get("SIM_STATE_FILE", "")
 
 app = FastAPI(title=f"{NAME} simulator", docs_url=None, redoc_url=None)
 
+if os.getenv("OTEL_ENABLED") == "on":
+    from opentelemetry import trace
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+    provider = TracerProvider(resource=Resource.create({"service.name": "external-sim"}))
+    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+    trace.set_tracer_provider(provider)
+    FastAPIInstrumentor.instrument_app(app, excluded_urls="health,effects,admin/.*")
+
 results: dict[str, Result] = {}
 effects: dict[str, list[str]] = {}
 attempts: dict[str, int] = {}

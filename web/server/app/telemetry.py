@@ -1,18 +1,23 @@
-"""Traces (D1.4, D4.3): with OTEL_ENABLED=on HTTP requests and SQL become spans in Jaeger.
-
-Passing the trace context through Kafka headers (publisher -> worker) is yours.
-"""
-
 from fastapi import FastAPI
+from opentelemetry import trace
+from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
 from . import config
+
+propagator = TraceContextTextMapPropagator()
+tracer = trace.get_tracer(__name__)
+
+
+def carrier() -> dict[str, str]:
+    headers: dict[str, str] = {}
+    propagator.inject(headers)
+    return headers
 
 
 def install(app: FastAPI | None = None) -> None:
     if not config.OTEL_ENABLED:
         return
 
-    from opentelemetry import trace
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
     from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
     from opentelemetry.instrumentation.psycopg import PsycopgInstrumentor

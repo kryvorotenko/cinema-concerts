@@ -35,8 +35,7 @@ async def send(
 async def consume(topic: str, group_id: str, handle: Callable[[ConsumerRecord], Awaitable[None]]) -> None:
     """Read `topic` in `group_id`; the offset is committed only after `handle` returned.
 
-    If `handle` raises, the offset is not committed and the process stops: after a restart the
-    message comes again. Retries with a pause and the quarantine (D4.4) are yours to add.
+    If `handle` raises, the offset is not committed and the message comes again after restart.
     """
     consumer = AIOKafkaConsumer(
         topic,

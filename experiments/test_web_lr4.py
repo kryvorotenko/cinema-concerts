@@ -207,7 +207,6 @@ asyncio.run(replay())
 
     def test_temporary_unavailability(self):
         booking = self.booking("retry")
-        before = self.compose("logs", "--no-color", "worker").count("RuntimeError: payment provider temporarily unavailable")
         status, _, _ = request(settings.sim, "/admin/unavailable?seconds=5", method="POST")
         self.assertEqual(status, 200)
         operation, location = self.start(booking, uuid4().hex)
@@ -217,8 +216,143 @@ asyncio.run(replay())
         self.assertEqual(self.final_state(location, "succeeded")["version"], 3)
         self.assertEqual(self.effects(operation)["effects"], 1)
         self.assertEqual(self.outcome_counts(booking, operation), "1|1|3|1")
-        after = self.compose("logs", "--no-color", "worker").count("RuntimeError: payment provider temporarily unavailable")
-        self.assertGreater(after, before)
+        event_id = self.payment_event_id(operation)
+        logs = self.compose("logs", "--no-color", "worker")
+        self.assertTrue(any(event_id in line and "payment provider temporarily unavailable" in line
+                            for line in logs.splitlines()))
+
+    def payment_event_id(self, operation):
+        return self.sql(f"SELECT id FROM outbox WHERE event_type = 'payment.requested' "
+                        f"AND payload->>'operation_id' = '{operation}';")
+
+    def test_quarantine_and_replay(self):
+        booking = self.booking("quarantine")
+        self.assertEqual(request(settings.sim, "/admin/unavailable?seconds=60", method="POST")[0], 200)
+        try:
+            operation, location = self.start(booking, uuid4().hex)
+            event_id = self.payment_event_id(operation)
+
+            def state():
+                return self.sql(f"SELECT attempts, quarantined_at IS NOT NULL, reason "
+                                f"FROM payment_delivery WHERE delivery_id = '{event_id}';")
+
+            self.wait_for(state, lambda row: row.startswith("1|f|"))
+            self.compose("restart", "worker")
+            row = self.wait_for(state, lambda row: "|t|" in row)
+            self.assertEqual(row, "3|t|RuntimeError: payment provider temporarily unavailable")
+            self.assertEqual(self.operation(location)[2]["status"], "running")
+            self.assertEqual(self.effects(operation)["effects"], 0)
+            self.assertEqual(self.outcome_counts(booking, operation), "0|0|1|0")
+        finally:
+            request(settings.sim, "/admin/unavailable?seconds=0", method="POST")
+        self.compose("exec", "-T", "worker", "python", "-m", "app.payment_delivery", event_id)
+        self.final_state(location, "succeeded")
+        self.assertEqual(self.payment_event_id(operation), event_id)
+        self.assertEqual(self.sql(f"SELECT event_id FROM processed_messages WHERE event_id = '{event_id}';"), event_id)
+        self.assertEqual(self.effects(operation)["effects"], 1)
+        self.assertEqual(self.outcome_counts(booking, operation), "1|1|3|1")
+
+    def test_quarantine_after_charge_replays_without_second_effect(self):
+        booking = self.booking("quarantine-after-charge")
+        self.compose("exec", "-T", "worker", "touch", "/faults/after_external_before_commit")
+        self.assertEqual(request(settings.sim, "/admin/unavailable?seconds=60", method="POST")[0], 200)
+        try:
+            operation, location = self.start(booking, uuid4().hex)
+            event_id = self.payment_event_id(operation)
+
+            def state():
+                return self.sql(f"SELECT attempts, quarantined_at IS NOT NULL, reason "
+                                f"FROM payment_delivery WHERE delivery_id = '{event_id}';")
+
+            self.wait_for(state, lambda row: row == "2|f|RuntimeError: payment provider temporarily unavailable")
+        finally:
+            request(settings.sim, "/admin/unavailable?seconds=0", method="POST")
+        self.assertEqual(self.wait_for(state, lambda row: "|t|" in row), "3|t|attempt interrupted")
+        self.assertEqual(self.effects(operation)["effects"], 1)
+        self.assertEqual(self.outcome_counts(booking, operation), "0|0|1|0")
+        self.compose("exec", "-T", "worker", "python", "-m", "app.payment_delivery", event_id)
+        self.final_state(location, "succeeded")
+        self.assertEqual(self.effects(operation)["effects"], 1)
+        self.assertEqual(self.outcome_counts(booking, operation), "1|1|3|1")
+
+    def test_cloudevents_and_republication(self):
+        booking = self.booking("cloud")
+        operation, location = self.start(booking, uuid4().hex)
+        self.final_state(location, "succeeded")
+        event_id = self.payment_event_id(operation)
+        self.wait_for(lambda: self.sql(f"SELECT count(*) FROM outbox WHERE published_at IS NOT NULL "
+                                      f"AND payload->>'operation_id' = '{operation}';"), lambda count: count == "3")
+        self.sql(f"UPDATE outbox SET published_at = NULL WHERE id = '{event_id}';")
+        result = self.compose("exec", "-T", "worker", "python", "-", data=f"""
+import asyncio
+import json
+from aiokafka import AIOKafkaConsumer
+from app import config
+
+async def read():
+    matches = []
+    async with AIOKafkaConsumer(config.TOPIC_DOMAIN_EVENTS, config.TOPIC_NOTIFICATIONS,
+                                bootstrap_servers=config.KAFKA_BOOTSTRAP, auto_offset_reset='earliest') as consumer:
+        async with asyncio.timeout(15):
+            async for record in consumer:
+                event = json.loads(record.value)
+                if event['payload'].get('operation_id') == {operation!r}:
+                    headers = {{name: value.decode() for name, value in record.headers
+                                if name.startswith('ce_') or name == 'content-type'}}
+                    matches.append([record.topic, record.key.decode(), event, headers])
+                    if len(matches) == 4:
+                        print(json.dumps(matches))
+                        return
+asyncio.run(read())
+""")
+        messages = json.loads(result)
+        requests = [item for item in messages if item[2]["type"] == "payment.requested"]
+        self.assertEqual(requests, [requests[0], requests[0]])
+        self.assertEqual(requests[0][2]["id"], event_id)
+        self.assertEqual({(topic, event["type"]) for topic, _, event, _ in messages}, {
+            ("domain-events", "payment.requested"), ("domain-events", "payment.succeeded"),
+            ("notifications", "payment.succeeded"),
+        })
+        for topic, key, event, headers in messages:
+            subject, expected_key = ("users", self.prefix) if topic == "notifications" else ("bookings", booking)
+            self.assertEqual(key, expected_key)
+            self.assertEqual(headers, {
+                "content-type": "application/json", "ce_specversion": "1.0", "ce_id": event["id"],
+                "ce_type": event["type"], "ce_source": "urn:c01:web:payments", "ce_subject": f"{subject}/{key}",
+                "ce_time": event["occurred_at"],
+            })
+        self.assertEqual(self.outcome_counts(booking, operation), "1|1|3|1")
+
+    def test_distributed_trace(self):
+        if not settings.jaeger:
+            self.skipTest("Requires the monitoring profile and OTEL_ENABLED=on; pass --jaeger")
+        booking = self.booking("trace")
+        trace_id = uuid4().hex
+        status, headers, _ = self.pay(booking, uuid4().hex,
+                                      extra={"traceparent": f"00-{trace_id}-1234567890abcdef-01"})
+        self.assertEqual(status, 202)
+        self.final_state(headers["Location"], "succeeded")
+
+        def spans():
+            status, _, body = request(settings.jaeger, f"/api/traces/{trace_id}")
+            if status != 200 or not body.get("data"):
+                return {}
+            trace = body["data"][0]
+            return {(trace["processes"][span["processID"]]["serviceName"], span["operationName"]): span
+                    for span in trace["spans"]}
+
+        chain = [("app-a", "POST /v1/holds/{id}/payments"), ("app-a", "payment.outbox"),
+                 ("publisher", "payment.kafka publish"), ("worker", "payment.kafka process"),
+                 ("worker", "payment.simulator POST /charge"), ("external-sim", "POST /charge")]
+        trace = self.wait_for(spans, lambda spans: all(stage in spans for stage in chain))
+        consumer = trace[chain[3]]
+        publisher_id = next(ref["spanID"] for ref in consumer["references"] if ref["refType"] == "CHILD_OF")
+        _, _, body = request(settings.jaeger, f"/api/traces/{trace_id}")
+        trace[chain[2]] = next(span for span in body["data"][0]["spans"] if span["spanID"] == publisher_id)
+        self.assertEqual(trace[chain[2]]["operationName"], "payment.kafka publish")
+        for parent, child in zip(chain, chain[1:]):
+            self.assertTrue(any(ref["refType"] == "CHILD_OF" and ref["spanID"] == trace[parent]["spanID"]
+                                for ref in trace[child]["references"]), (parent, child))
 
     def test_expiry_before_worker_and_after_charge(self):
         early = self.booking("before")
@@ -253,6 +387,9 @@ asyncio.run(replay())
         self.assertEqual(final["version"], 3)
         self.assertEqual(self.effects(operation)["effects"], 0)
         self.assertEqual(self.outcome_counts(booking, operation), "0|1|3|1")
+        event_id = self.payment_event_id(operation)
+        self.assertEqual(self.sql(f"SELECT count(*) FROM payment_delivery WHERE delivery_id = '{event_id}' "
+                                  "AND quarantined_at IS NOT NULL;"), "0")
         self.assertEqual(self.pay(booking, uuid4().hex)[0], 202)
 
     def test_lab3_created_hold(self):
@@ -278,5 +415,6 @@ if __name__ == "__main__":
     parser.add_argument("--origin", default="http://localhost:8081")
     parser.add_argument("--reject", action="store_true")
     parser.add_argument("--lab3-holds", action="store_true")
+    parser.add_argument("--jaeger")
     settings, tests = parser.parse_known_args()
     unittest.main(argv=[__file__, *tests], verbosity=2)
