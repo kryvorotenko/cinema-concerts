@@ -19,15 +19,16 @@ def check(condition: bool, what: str, detail: object = "") -> None:
     print(f"ok   {what}")
 
 
-def scan(ticket_id: str, code: str, sector: str) -> dict:
+def scan(ticket_id: str, code: str | None, sector: str) -> dict:
     body = {
         "scan_id": f"e2e-{RUN}-{uuid.uuid4().hex[:6]}",
         "ticket_id": ticket_id,
-        "ticket_code": code,
         "gate": "gate-1",
         "sector_id": sector,
         "event_time": "2035-06-01T16:30:00.000Z",
     }
+    if code is not None:
+        body["ticket_code"] = code
     reply = httpx.post(f"{DPC}/v1/scans", json=body, headers=HEADERS, timeout=10)
     check(reply.status_code == 202, f"scan of {code or ticket_id} on {sector} accepted into the queue", reply.text)
     deadline = time.monotonic() + 15
@@ -50,6 +51,10 @@ check(inside("e2e-sector-jazz") == 1, "sector counter went up by one")
 again = scan("tkt-demo-1", "TKT-DEMO-0001", "e2e-sector-jazz")
 check(again["decision"] == first["decision"] and inside("e2e-sector-jazz") == 1,
       "the same ticket under a new scan_id: same decision, no second entry")
+
+canonical = scan("tkt-demo-1", None, "e2e-sector-jazz")
+check(canonical["decision"] == first["decision"] and inside("e2e-sector-jazz") == 1,
+      "C01 body without ticket_code is accepted and does not repeat the effect")
 
 refunded = scan("tkt-demo-2", "TKT-DEMO-0002", "e2e-sector-jazz")
 check(refunded["state"] == "rejected" and refunded["decision"]["reason"] == "invalid_ticket",

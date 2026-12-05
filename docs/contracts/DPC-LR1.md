@@ -6,7 +6,7 @@
 
 Усі `/v1` маршрути вимагають `Authorization: Bearer <API_TOKEN>`.
 
-`POST /v1/scans` JSON: `scan_id`, `ticket_id`, `ticket_code`, `gate`, `sector_id` (непорожні рядки), `event_time` (ISO 8601 із timezone). `ticket_code` — код для читання Web; `ticket_id` — стабільний ключ ефекту. Відповідь 202: `{ "scan_id": "...", "state": "queued" }`; фактичний стан може вже змінитись до наступного GET. Повна черга: 429 `application/problem+json`, `Retry-After: 1`. Різний вміст для того самого `scan_id`: 409; одночасна подача однакового ID може вимагати повтору. Неіснуючий сектор: 404. Неправильний payload: 400.
+`POST /v1/scans` JSON: `scan_id`, `ticket_id`, `gate`, `sector_id` (непорожні рядки), `event_time` (ISO 8601 із timezone). Необов'язковий `ticket_code` зберігає сумісність зі старими клієнтами; без нього Web читає квиток за `ticket_id`. `ticket_id` — стабільний ключ ефекту. Відповідь 202: `{ "scan_id": "...", "state": "queued" }`; фактичний стан може вже змінитись до наступного GET. Повна черга: 429 `application/problem+json`, `Retry-After: 1`. Різний вміст для того самого `scan_id`: 409; одночасна подача однакового ID може вимагати повтору. Неіснуючий сектор: 404. Неправильний payload: 400.
 
 `GET /v1/scans/{id}` повертає запис з `state`, `decision`, `error_code` та UTC часовими полями. `done` означає прохід, `rejected` — предметне рішення (`invalid_ticket`, `wrong_performance`, `sector_full`), `failed` — технічну помилку. `GET /v1/sector/{id}`: `id`, `performance_id`, `capacity`, `inside`. `/health` не чекає БД; `/metrics` містить `queue_length`, `queue_capacity`, `workers_busy`, `scans_refused_total`.
 

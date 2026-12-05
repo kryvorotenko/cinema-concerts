@@ -20,7 +20,7 @@ from .queueing import AdmissionQueue
 class ScanInput(BaseModel):
     scan_id: str = Field(min_length=1)
     ticket_id: str = Field(min_length=1)
-    ticket_code: str = Field(min_length=1)
+    ticket_code: str | None = Field(default=None, min_length=1)
     gate: str = Field(min_length=1)
     sector_id: str = Field(min_length=1)
     event_time: datetime
@@ -222,6 +222,7 @@ async def submit_scan(payload: ScanInput):
         raise Problem(503, "stopping", "Service is stopping", headers={"Retry-After": "1"})
     if payload.event_time.tzinfo is None:
         raise Problem(400, "invalid-event-time", "event_time must have a timezone")
+    ticket_code = payload.ticket_code or payload.ticket_id
     try:
         with runtime.queue.reserve() as enqueue:
             async with db.connection() as conn:
@@ -232,7 +233,7 @@ async def submit_scan(payload: ScanInput):
                     existing = await (await conn.execute("SELECT * FROM scans WHERE id=%s", (payload.scan_id,))).fetchone()
                     if existing:
                         same = all(existing[k] == v for k, v in {
-                            "ticket_id": payload.ticket_id, "ticket_code": payload.ticket_code,
+                            "ticket_id": payload.ticket_id, "ticket_code": ticket_code,
                             "gate": payload.gate, "sector_id": payload.sector_id,
                             "event_time": payload.event_time.astimezone(timezone.utc),
                         }.items())
@@ -241,7 +242,7 @@ async def submit_scan(payload: ScanInput):
                         return {"scan_id": payload.scan_id, "state": existing["state"]}
                     inserted = await (await conn.execute(
                         "INSERT INTO scans(id,ticket_id,ticket_code,gate,sector_id,event_time,state) VALUES (%s,%s,%s,%s,%s,%s,'queued') ON CONFLICT (id) DO NOTHING RETURNING id",
-                        (payload.scan_id, payload.ticket_id, payload.ticket_code, payload.gate,
+                        (payload.scan_id, payload.ticket_id, ticket_code, payload.gate,
                          payload.sector_id, payload.event_time),
                     )).fetchone()
                     if inserted is None:

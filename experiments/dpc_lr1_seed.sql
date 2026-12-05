@@ -15,3 +15,10 @@ FROM generate_series(1,30) AS n ON CONFLICT DO NOTHING;
 INSERT INTO tickets(id,booking_id,code)
 SELECT 'dpc-test-ticket-'||n,'dpc-test-booking-'||n,'dpc-test-code-'||n
 FROM generate_series(1,30) AS n ON CONFLICT DO NOTHING;
+-- Keep the Web category invariant valid when the seat backfill/check runs.
+UPDATE seat_categories
+SET available = capacity - COALESCE((
+  SELECT SUM(b.seats) FROM bookings b
+  WHERE b.category_id = 'dpc-test-category' AND b.status IN ('held', 'confirmed')
+), 0)
+WHERE id = 'dpc-test-category';

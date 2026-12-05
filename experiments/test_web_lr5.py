@@ -68,7 +68,7 @@ class NotificationsTest(unittest.TestCase):
         status, headers, body = self.http("/v1/ws-tickets", cookie=cookie or self.cookie, method="POST")
         self.assertEqual(status, 201, body)
         self.assertEqual(headers["Cache-Control"], "no-store")
-        expires = datetime.fromisoformat(body["expires_at"])
+        expires = datetime.fromisoformat(body["expires_at"].replace("Z", "+00:00"))
         self.assertGreater((expires - datetime.now(timezone.utc)).total_seconds(), 0)
         self.assertLessEqual((expires - datetime.now(timezone.utc)).total_seconds(), 31)
         return body["ticket"]
