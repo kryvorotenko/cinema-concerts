@@ -38,8 +38,20 @@ def write_batch(batch: DataFrame, batch_id: int) -> None:
         print(f"batch {batch_id}: no finalized windows")
         return
 
-    sql = """
-        INSERT INTO dpc_stream_windows (
+    duration = os.environ.get("WINDOW_DURATION", "1 minute")
+    slide = os.environ.get("WINDOW_SLIDE", duration)
+
+    profiles = {
+        ("1 minute", "1 minute"): "dpc_stream_windows",
+        ("2 minutes", "1 minute"): "dpc_stream_windows_sliding",
+    }
+
+    table = profiles.get((duration, slide))
+    if table is None:
+        raise ValueError("Unsupported window profile")
+
+    sql = f"""
+        INSERT INTO {table} (
             gate, window_start, window_end, pass_count
         )
         VALUES (%s, %s, %s, %s)
@@ -61,6 +73,32 @@ def write_batch(batch: DataFrame, batch_id: int) -> None:
         with conn.cursor() as cursor:
             cursor.executemany(sql, values)
 
+    # O5.4: simulate a driver crash after PostgreSQL commit,
+    # but before Spark checkpoints this microbatch.
+    if os.environ.get("DPC_O54_CRASH_AFTER_COMMIT") == "1":
+        from pathlib import Path
+
+        marker = Path(
+            os.environ.get(
+                "DPC_O54_MARKER",
+                "/data/o54-fault-injected.marker",
+            )
+        )
+        marker.parent.mkdir(parents=True, exist_ok=True)
+
+        try:
+            with marker.open("x", encoding="utf-8") as file:
+                file.write(f"{batch_id}\n")
+                file.flush()
+                os.fsync(file.fileno())
+        except FileExistsError:
+            pass
+        else:
+            print(
+                f"O5.4 FAULT AFTER COMMIT: batch={batch_id}",
+                flush=True,
+            )
+            os._exit(71)
     print(f"batch {batch_id}: saved {len(rows)} finalized windows")
 
 
@@ -100,6 +138,9 @@ def main() -> None:
     )
 
 
+    window_duration = os.environ.get("WINDOW_DURATION", "1 minute")
+    window_slide = os.environ.get("WINDOW_SLIDE", window_duration)
+
     windowed = (
         deduplicated.filter(
             (F.col("kind") == "scan")
@@ -108,7 +149,7 @@ def main() -> None:
             & (F.trim(F.col("gate")) != "")
         )
         .groupBy(
-            F.window("event_time", "1 minute").alias("window"),
+            F.window("event_time", window_duration, window_slide).alias("window"),
             F.col("gate"),
         )
         .count()
