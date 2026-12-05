@@ -68,6 +68,7 @@ def main() -> None:
     parser.add_argument("--dim", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--partitions", type=int, default=0)
+    parser.add_argument("--publish", action="store_true")
     args = parser.parse_args()
 
     spark = session()
@@ -77,6 +78,10 @@ def main() -> None:
 
         report = build(spark.read.parquet(args.facts), spark.read.parquet(args.dim))
         report.write.mode("error").option("ignoreNullFields", "false").json(args.out)
+        if args.publish:
+            from publish_report import publish
+            publish(args.out)
+            print(f"report published: {args.out}")
         print(f"report written to {args.out}")
     finally:
         spark.stop()
