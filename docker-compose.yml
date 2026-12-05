@@ -20,7 +20,7 @@ services:
     healthcheck:
       test:
       - CMD-SHELL
-      - pg_isready -U app
+      - pg_isready -h 127.0.0.1 -U app -d app
       interval: 2s
       retries: 30
   migrate:
@@ -63,6 +63,8 @@ services:
       FAULTS: 'on'
       WEB_API_TOKEN: ${WEB_API_TOKEN:-dev-token}
       INSTANCE: app-a
+      NOTIFICATION_RETENTION_SECONDS: ${NOTIFICATION_RETENTION_SECONDS:-604800}
+      NOTIFICATION_CLEANUP_SECONDS: ${NOTIFICATION_CLEANUP_SECONDS:-60}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -95,6 +97,8 @@ services:
       FAULTS: 'on'
       WEB_API_TOKEN: ${WEB_API_TOKEN:-dev-token}
       INSTANCE: app-b
+      NOTIFICATION_RETENTION_SECONDS: ${NOTIFICATION_RETENTION_SECONDS:-604800}
+      NOTIFICATION_CLEANUP_SECONDS: ${NOTIFICATION_CLEANUP_SECONDS:-60}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -127,6 +131,8 @@ services:
       FAULTS: 'on'
       WEB_API_TOKEN: ${WEB_API_TOKEN:-dev-token}
       INSTANCE: app-canary
+      NOTIFICATION_RETENTION_SECONDS: ${NOTIFICATION_RETENTION_SECONDS:-604800}
+      NOTIFICATION_CLEANUP_SECONDS: ${NOTIFICATION_CLEANUP_SECONDS:-60}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -271,6 +277,8 @@ services:
       FAULTS: 'on'
       INSTANCE: worker
       GROUP_ID: worker
+      PAYMENT_MAX_ATTEMPTS: ${PAYMENT_MAX_ATTEMPTS:-3}
+      PAYMENT_RETRY_SECONDS: ${PAYMENT_RETRY_SECONDS:-3}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -347,6 +355,7 @@ services:
       FAULTS: 'on'
       INSTANCE: gateway-a
       GROUP_ID: gateway-a
+      WS_LEASE_SECONDS: ${WS_LEASE_SECONDS:-8}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -359,6 +368,12 @@ services:
     command:
     - uvicorn
     - app.gateway:app
+    - --ws
+    - websockets
+    - --ws-ping-interval
+    - '10'
+    - --ws-ping-timeout
+    - '10'
     - --host
     - 0.0.0.0
     - --port
@@ -389,6 +404,7 @@ services:
       FAULTS: 'on'
       INSTANCE: gateway-b
       GROUP_ID: gateway-b
+      WS_LEASE_SECONDS: ${WS_LEASE_SECONDS:-8}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -401,6 +417,12 @@ services:
     command:
     - uvicorn
     - app.gateway:app
+    - --ws
+    - websockets
+    - --ws-ping-interval
+    - '10'
+    - --ws-ping-timeout
+    - '10'
     - --host
     - 0.0.0.0
     - --port
@@ -415,12 +437,14 @@ services:
     environment:
       SIM_NAME: payment-gateway
       SIM_ROUTE: /charge
-      SIM_DELAY_MS: 2000-8000
-      SIM_REJECT_SHARE: '0.2'
-      SIM_ERROR_SHARE: '0.05'
+      SIM_DELAY_MS: ${SIM_DELAY_MS:-2000-8000}
+      SIM_REJECT_SHARE: ${SIM_REJECT_SHARE:-0.2}
+      SIM_ERROR_SHARE: ${SIM_ERROR_SHARE:-0.05}
       SIM_REJECT_REASONS: payment declined
       SIM_SEED: ${SIM_SEED:-}
       SIM_STATE_FILE: /data/state.jsonl
+      OTEL_ENABLED: ${OTEL_ENABLED:-off}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     volumes:
     - simdata:/data
     ports:
