@@ -60,6 +60,7 @@ class ReportStatusTests(unittest.TestCase):
             directory.mkdir()
             (directory / "_SUCCESS").touch()
             (directory / "part-00000.json").write_text(json.dumps(row) + "\n", encoding="utf-8")
+            (Path(folder) / "current.json").write_text(json.dumps({"run": RUN}), encoding="utf-8")
             with patch.object(reports, "REPORTS_DIR", Path(folder)):
                 response = self.status_for_jobs([report_job("done")])
         self.assertEqual(response.status_code, 200)

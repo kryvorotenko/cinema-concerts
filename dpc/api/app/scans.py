@@ -198,6 +198,23 @@ async def apply_decision(row: dict, ticket: TicketResult) -> dict:
                     "INSERT INTO processed_effects(handler,effect_key,event_id,decision) VALUES ('admission',%s,%s,%s)",
                     (row["ticket_id"], row["id"], Jsonb(decision)),
                 )
+                telemetry_event = {
+                    "event_id": f"admission:{row['id']}",
+                    "scan_id": row["id"],
+                    "performance_id": sector["screening_id"],
+                    "ticket_id": row["ticket_id"],
+                    "gate": row["gate"],
+                    "sector_id": sector["id"],
+                    "accepted": accepted,
+                    "kind": "scan",
+                    "event_time": row["event_time"].astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+                }
+                await conn.execute(
+                    """INSERT INTO outbox(id,topic,event_type,aggregate_id,aggregate_version,payload)
+                       VALUES (%s,%s,'admission.decided',%s,1,%s)""",
+                    (telemetry_event["event_id"], config.TOPIC_TICKET_TELEMETRY,
+                     row["gate"], Jsonb(telemetry_event)),
+                )
             await conn.execute(
                 "UPDATE scans SET state=%s, decision=%s, finished_at=now(), receiver_calls=receiver_calls+1 WHERE id=%s",
                 ("done" if decision["accepted"] else "rejected", Jsonb(decision), row["id"]),

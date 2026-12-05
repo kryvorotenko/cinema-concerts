@@ -8,6 +8,14 @@
 
 `POST /v1/scans` JSON: `scan_id`, `ticket_id`, `gate`, `sector_id` (непорожні рядки), `event_time` (ISO 8601 із timezone). Необов'язковий `ticket_code` зберігає сумісність зі старими клієнтами; без нього Web читає квиток за `ticket_id`. `ticket_id` — стабільний ключ ефекту. Відповідь 202: `{ "scan_id": "...", "state": "queued" }`; фактичний стан може вже змінитись до наступного GET. Повна черга: 429 `application/problem+json`, `Retry-After: 1`. Різний вміст для того самого `scan_id`: 409; одночасна подача однакового ID може вимагати повтору. Неіснуючий сектор: 404. Неправильний payload: 400.
 
+Перший предметний результат для `ticket_id` разом із `processed_effects`
+записує outbox-подію `admission.decided` у `ticket-telemetry`. Publisher
+надсилає C01 JSON із `event_id`, `scan_id`, `performance_id`, `ticket_id`,
+`gate`, `sector_id`, `accepted`, `event_time` та `kind=scan`; key Kafka —
+`gate`. Повторне сканування вже погашеного ticket повертає збережене
+рішення без нової події. Живий дослід:
+`experiments/test_admission_telemetry_e2e.py`.
+
 `GET /v1/scans/{id}` повертає запис з `state`, `decision`, `error_code` та UTC часовими полями. `done` означає прохід, `rejected` — предметне рішення (`invalid_ticket`, `wrong_performance`, `sector_full`), `failed` — технічну помилку. `GET /v1/sector/{id}`: `id`, `performance_id`, `capacity`, `inside`. `/health` не чекає БД; `/metrics` містить `queue_length`, `queue_capacity`, `workers_busy`, `scans_refused_total`.
 
 Контракт відповіді Web `GET /v1/tickets/{code}` для сервісного Bearer `WEB_API_TOKEN`: HTTP 200 JSON `{ "ticket_id": "...", "performance_id": "...", "valid": true }`; HTTP 404 для невідомого коду. Інші 4xx/5xx або timeout є технічною помилкою сканування. Web має гарантувати, що `performance_id=screenings.id`, `ticket_id=tickets.id` і `valid` враховує статус ticket/booking. DPC не змінює Web tickets. Поки Web ЛР1 не реалізована, контракт очікує підтвердження учасника 1; fixture не є production fallback.

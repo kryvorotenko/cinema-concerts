@@ -48,6 +48,8 @@ async def publish_batch(producer) -> int:
                     "payload": row["payload"],
                     "occurred_at": row["occurred_at"].isoformat(),
                 }
+                # Admission telemetry uses the shared C01 event schema directly.
+                payload = row["payload"] if row["topic"] == config.TOPIC_TICKET_TELEMETRY else event
 
                 fault("publisher_before_send")
 
@@ -69,7 +71,7 @@ async def publish_batch(producer) -> int:
                             "ce_subject": f"{subject}/{event['aggregate_id']}",
                             "ce_time": event["occurred_at"],
                         })
-                    await broker.send(producer, topic=row["topic"], key=row["aggregate_id"], value=event, headers=headers)
+                    await broker.send(producer, topic=row["topic"], key=row["aggregate_id"], value=payload, headers=headers)
 
                 await conn.execute(
                     """

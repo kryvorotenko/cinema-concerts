@@ -2,7 +2,8 @@ DELETE FROM idempotency_keys;
 
 DELETE FROM bookings
 WHERE id NOT LIKE 'bk-demo-%' AND id NOT LIKE 'dpc-test-%' AND status IN ('held', 'expired', 'cancelled')
-  AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.booking_id = bookings.id);
+  AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.booking_id = bookings.id)
+  AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.booking_id = bookings.id);
 
 UPDATE seat_categories c
 SET available = c.capacity - COALESCE((

@@ -1,6 +1,7 @@
 # C01. Кінотеатри й концерти
 
-Спільний проєкт Web і DPC: реалізації лабораторних зібрано в інтеграційній гілці; актуальні перевірки й обмеження наведено нижче.
+Спільний проєкт Web і DPC з однією PostgreSQL, Kafka та кореневим Docker Compose.
+Підсумки перевірки 12 лабораторних: [інтеграційний звіт](results/integration-2026-12-05.md).
 
 ## Початок роботи
 
@@ -16,7 +17,7 @@ docker compose run --rm broker-init
 python experiments/check_foundation.py
 ```
 
-Запуск оболонок Web і DPC: `docker compose up -d --build`. Web API: http://localhost:8080; DPC API: http://localhost:8000. Це каркаси зі службовими маршрутами. PostgreSQL — `localhost:5432` (локальні база/користувач/пароль: `app`), Kafka — `localhost:9094`, Kafka UI — http://localhost:8085.
+Запуск API: `docker compose up -d --build`. Web API: http://localhost:8080; DPC API: http://localhost:8000. PostgreSQL — `localhost:5432` (локальні база/користувач/пароль: `app`), Kafka — `localhost:9094`, Kafka UI — http://localhost:8085.
 
 Додаткові компоненти запускаються профілями `async`, `ray`, `spark`, `coordination`, `monitoring`, `extras`, наприклад `docker compose --profile spark up -d --build`. Для всіх профілів потрібен значний запас оперативної пам'яті. Зупинка без видалення даних: `docker compose --profile '*' down`.
 
@@ -28,9 +29,9 @@ python experiments/check_foundation.py
 |---|---|
 | `docker-compose.yml` | Єдиний запуск, порти, спільні PostgreSQL і Kafka |
 | `.env.example`, `config/project.env` | Параметри й спільні константи |
-| `migrations/001_shared_foundation.sql`, `010_dpc_scans.sql` | Спільна схема та життєвий цикл DPC scans |
+| `migrations/` | Спільна схема `001` і версійні міграції обох курсів |
 | `web/`, `dpc/` | Компоненти відповідних курсів |
-| `experiments/`, `results/` | Сценарії перевірки й майбутні результати |
+| `experiments/`, `results/` | Відтворювані сценарії та фактичні результати |
 | `docs/contracts/` | Контракт команди: таблиці, топіки, порти й запуск |
 | `docs/knowledge/`, `AGENTS.md` | Збережені вимоги методичок і розподіл роботи |
 
@@ -71,6 +72,24 @@ python experiments/test_web_lr3.py
 ```
 
 Клієнт ЛР3 і далі відкривається на http://localhost:8081 після запуску `python -m http.server 8081 --bind 127.0.0.1 --directory web/client`.
+
+## Web ЛР4–5
+
+ЛР4 проводить асинхронну оплату через transactional outbox, Kafka, publisher,
+worker та зовнішній симулятор. ЛР5 доставляє її результат через два WebSocket
+gateway з історією, SSE і відновленням після розриву. Контракти:
+[ЛР4](docs/contracts/WEB-LR4.md), [ЛР5](docs/contracts/WEB-LR5.md).
+
+```powershell
+$env:SIM_REJECT_SHARE = '0'
+$env:SIM_ERROR_SHARE = '0'
+docker compose --profile async up -d --build nginx publisher worker external-sim gateway-a gateway-b
+python experiments/test_web_lr4.py --project cinema-concerts --api http://127.0.0.1:8080 --peer http://127.0.0.1:8002 --sim http://127.0.0.1:8090 --lab3-holds
+python experiments/test_web_lr5.py --project cinema-concerts --api http://127.0.0.1:8080 --proxy ws://127.0.0.1:8080 --gateway-a ws://127.0.0.1:8091 --gateway-b ws://127.0.0.1:8092 --load
+```
+
+Останній тест потребує пакета Python `websockets`. Для окремої перевірки
+відмови симулятора та Jaeger налаштуйте відповідні змінні з контракту ЛР4.
 
 ## Web ЛР6
 
@@ -122,4 +141,23 @@ SQL-перевірка відкочує свої тестові дані. Роз
 
 API приймає `POST /v1/scans` із Bearer-токеном, повертає 202 та виконує перевірку білета у пулі `WORKERS`. `GET /v1/scans/{scan_id}` показує `queued`, `processing`, `done`, `rejected` або `failed`; `GET /v1/sector/{sector_id}` показує місткість і кількість усередині. Повна черга повертає 429 з `Retry-After: 1`. Ключ погашення — `ticket_id`, тому інший `scan_id` для вже перевіреного білета повертає збережене рішення.
 
-Типовий `TICKET_CHECK_MODE=web` звертається до `GET /v1/tickets/{code}` Web-сервісу. До появи цього маршруту для локальних тестів можна запустити DPC окремо з `TICKET_CHECK_MODE=fixture`; цей режим читає лише заздалегідь підготовлені білети з БД. Вимоги до відповіді Web та точні команди дослідів: [DPC LR1](docs/contracts/DPC-LR1.md). Режим `RESOURCE_MODE=unprotected` дозволений лише разом із fixture і тільки для `dpc-test-` секторів.
+Типовий `TICKET_CHECK_MODE=web` звертається до `GET /v1/tickets/{code}` Web-сервісу; передається `ticket_id`, якщо окремий `ticket_code` не задано. Для ізольованих дослідів є `TICKET_CHECK_MODE=fixture`, який читає лише підготовлені білети з БД. Вимоги до відповіді Web та команди дослідів: [DPC LR1](docs/contracts/DPC-LR1.md). Режим `RESOURCE_MODE=unprotected` дозволений лише разом із fixture і тільки для `dpc-test-` секторів.
+
+## DPC ЛР4–5 та спільний E2E
+
+Spark ЛР4 читає Parquet і порівнює звіт з незалежним еталоном.
+Structured Streaming ЛР5 читає `ticket-telemetry`, рахує прийняті проходи
+по хвилинних вікнах і зберігає фіналізовані результати. Рішення живого DPC
+сканування записується в той самий outbox, звідки publisher передає його до
+Kafka. [ЛР4](dpc/docs/LAB4.md), [ЛР5](dpc/docs/LAB5.md).
+
+```powershell
+docker compose --profile async --profile spark up -d --build nginx api publisher worker external-sim gateway-a gateway-b spark-master spark-worker-1 spark-worker-2 spark-runner stream
+Get-Content -Raw experiments/dpc_lr1_seed.sql | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U app -d app
+python experiments/test_dpc_lab5_e2e.py
+python experiments/test_admission_telemetry_e2e.py
+```
+
+Для `test_dpc_lab5_e2e.py` спочатку підготуйте набір
+`/data/c01-lab5/events-duplicates.jsonl` і надішліть його в Kafka, як описано
+в [інтеграційному звіті](results/integration-2026-12-05.md).

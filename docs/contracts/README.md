@@ -14,7 +14,7 @@
 | events | Програма: фільм або концерт, може мати кілька виконань; Web |
 | screenings | Конкретний сеанс/концерт у часі й на майданчику; **screenings.id = performance_id** |
 | seat_categories | Місткість/залишок/ціна категорії конкретного screening; Web |
-| seats | Заготовка конкретних місць (ряд/номер); поки порожня, призначення додається у Web ЛР6 |
+| seats | Конкретні місця (ряд/номер); Web ЛР6 призначає їх за прапорцем `explicit-seats` |
 | bookings | Утримання з картки (`hold`); user/screening/category/кількість, status, hold_expires_at, version, fencing_token; Web |
 | tickets | Один ticket на booking, ticket.id — спільний ticket_id, code — код перевірки Web |
 | sectors | Місткість і inside фан-зони конкретного screening; DPC |
@@ -56,8 +56,8 @@ handoff, не сквозний продаж.
 ## Kafka
 
 DPC ЛР1 додала `migrations/010_dpc_scans.sql`, HTTP API та окремий контракт
-[DPC-LR1.md](DPC-LR1.md). Web ticket API іще очікує реалізацію учасника 1;
-саме він підтвердить формат сервісної відповіді.
+[DPC-LR1.md](DPC-LR1.md). Web ticket API реалізовано; живий scan перевірено
+через нього з `ticket_id` без додаткового `ticket_code`.
 
 | Топік | Константа | Ключ повідомлення | Призначення |
 |---|---|---|---|
@@ -87,6 +87,11 @@ Telemetry: event_id/performance_id/ticket_id/gate/sector_id/accepted/event_time;
 час UTC `YYYY-MM-DDTHH:mm:ss.sssZ`. Retry зберігає event_id і тіло.
 Інша справжня подія — новий event_id. Погашення дедуплікується за ticket_id,
 stream delivery — за event_id, це різні ключі й гарантії.
+Перший DPC admission записує `admission.decided` в `outbox` разом із предметним
+ефектом. Спільний publisher надсилає `payload` у `ticket-telemetry` без Web
+envelope; Kafka key — `gate`. Новий scan того самого `ticket_id` повертає
+збережене рішення і не публікує другий accepted-прохід. Наскрізна перевірка:
+`experiments/test_admission_telemetry_e2e.py`.
 
 Внутрішній bootstrap **broker:9092**, alias **kafka:9092** веде до того самого брокера.
 З хоста **localhost:9094**. Топіки створює broker-init; типово по 3 партиції,
