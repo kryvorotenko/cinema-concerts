@@ -15,7 +15,7 @@
 | О1.6 X-Request-ID, JSON-журнал, `/health` (обрано) | каркас `middleware.py`, `service.py`; nginx і два екземпляри з Compose | `experiments/test_web_lr1.py`, див. обмеження в results |
 | О1.7 клієнт основного сценарію | `web/client/index.html`, `web/client/api.js` | вручну, див. results |
 
-Д-пункти ЛР1 не обрано. Ідемпотентність, `If-Match`, `cancel`, `PATCH`, закриття продажу персоналом,
+Д1.2 обрано: клієнт `web/client/api.js` написано JavaScript, сервер `web/server/app/` — Python. `node experiments/test_web_lr1_client.mjs` перевіряє клієнтський контракт списку сторінок, користувача й Problem Details; браузерний сценарій з живим API описано в `results/web-lr1.md`. Д1.1, Д1.3–Д1.5 не обрано. Ідемпотентність, `If-Match`, `cancel`, `PATCH`, закриття продажу персоналом,
 вхід з паролем — ЛР2–ЛР3, у цій ЛР їх немає.
 
 ## Сутності й власники

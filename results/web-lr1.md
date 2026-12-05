@@ -1,5 +1,7 @@
 # Web ЛР1: результати перевірок
 
+Д1.2 (2026-12-05): `node experiments/test_web_lr1_client.mjs` — PASS. JavaScript-клієнт `web/client/api.js` проти Python-сервера; ізольована перевірка HTTP-адаптера пройшла для двох сторінок з opaque cursor, `X-User-Id` і Problem Details 409. Живий браузерний сценарій з API наведений нижче.
+
 Дата: 2026-11-25. Це **локальний прогін без Docker Compose**; межі описано в кінці.
 
 ## Середовище
