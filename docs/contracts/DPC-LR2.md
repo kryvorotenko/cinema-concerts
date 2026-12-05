@@ -4,6 +4,8 @@
 
 Д2.2: екстраполяція Річардсона для midpoint-інтеграла C01 відтворюється командою `python -m experiments.richardson_dpc_compute`; порівняння з незалежним еталоном — у `results/dpc-lr2.md`.
 
+Д2.3: наявний benchmark порівнює один фіксований відрізок на процес (`chunks_per_worker=1`, статичний розподіл) з 4 дрібнішими задачами на процес (`chunks_per_worker=4`, динамічна видача наступної задачі вільному процесу пулом). Дані, точність і кількість процесів однакові; медіани та розкид трьох запусків — у `results/dpc-lr2.md`.
+
 Модель C01: `λ(t)=A·t·exp(-t/τ)`, `A=120` проходів/хв², `τ=30` хв, `0≤t≤T=90` хв. Інтеграл `a..b` означає очікувану кількість проходів між хвилинами `a` і `b` від відкриття входу. Еталон: `F(t)=-A·τ·(t+τ)·exp(-t/τ)`, `F(b)-F(a)`. Абсолютний допуск експерименту — 0.02 проходу.
 
 `POST /v1/compute` вимагає Bearer `API_TOKEN`. JSON: `{ "a":0, "b":90, "n":5000000, "workers":4, "method":"midpoint", "order":2, "chunks_per_worker":4 }`. `a,b` — скінченні числа з `0≤a<b≤90`; `1≤n≤20000000`; `1≤workers≤4`; `1≤chunks_per_worker≤16`, `n≥workers·chunks_per_worker`. Підтримуються лише `midpoint/order=2` і `simpson/order=4`. Неправильний запит — 400 Problem JSON; без токена — 401. Відповідь: `value`, `reference`, `error=abs(value-reference)`, `time_s`, `workers`, `method`, `order`, `n`, `chunks_per_worker`.
