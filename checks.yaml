@@ -1,4 +1,4 @@
-# Web remains a scaffold; DPC LR1 contract is implemented and locally exercised.
+# Integrated Web and DPC checks; listed items require an actual passing run.
 web:
   openapi: web/openapi.yaml
   base: http://localhost:8080

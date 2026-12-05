@@ -543,7 +543,15 @@ services:
       FENCING: ${FENCING:-on}
       FAULTS: 'on'
       INSTANCE: api
+      RECEIVER_TOKEN: ${RECEIVER_TOKEN:-dev-receiver-token}
+      COORDINATOR_TOKEN: ${COORDINATOR_TOKEN:-dev-coordinator-token}
+      WEB_RESERVE_TOKEN: ${WEB_RESERVE_TOKEN:-dev-web-reserve-token}
       WEB_API_URL: http://nginx
+      WEB_API_TOKEN: ${WEB_API_TOKEN:-dev-token}
+      TICKET_CHECK_MODE: ${TICKET_CHECK_MODE:-web}
+      TICKET_CHECK_TIMEOUT_S: ${TICKET_CHECK_TIMEOUT_S:-2}
+      TICKET_CHECK_MIN_MS: ${TICKET_CHECK_MIN_MS:-100}
+      TICKET_CHECK_MAX_MS: ${TICKET_CHECK_MAX_MS:-500}
     volumes:
     - data:/data
     - faults:/faults
@@ -578,6 +586,13 @@ services:
       FENCING: ${FENCING:-on}
       FAULTS: 'on'
       INSTANCE: ray-head
+      RECEIVER_TOKEN: ${RECEIVER_TOKEN:-dev-receiver-token}
+      RECEIVER_URL: http://api:8000
+      WEB_API_URL: http://nginx
+      WEB_API_TOKEN: ${WEB_API_TOKEN:-dev-token}
+      TICKET_CHECK_MODE: ${TICKET_CHECK_MODE:-web}
+      TICKET_CHECK_MIN_MS: ${TICKET_CHECK_MIN_MS:-100}
+      TICKET_CHECK_MAX_MS: ${TICKET_CHECK_MAX_MS:-500}
     volumes:
     - data:/data
     - faults:/faults
@@ -619,6 +634,13 @@ services:
       FENCING: ${FENCING:-on}
       FAULTS: 'on'
       INSTANCE: ray-worker
+      RECEIVER_TOKEN: ${RECEIVER_TOKEN:-dev-receiver-token}
+      RECEIVER_URL: http://api:8000
+      WEB_API_URL: http://nginx
+      WEB_API_TOKEN: ${WEB_API_TOKEN:-dev-token}
+      TICKET_CHECK_MODE: ${TICKET_CHECK_MODE:-web}
+      TICKET_CHECK_MIN_MS: ${TICKET_CHECK_MIN_MS:-100}
+      TICKET_CHECK_MAX_MS: ${TICKET_CHECK_MAX_MS:-500}
     volumes:
     - data:/data
     - faults:/faults
@@ -658,6 +680,13 @@ services:
       FENCING: ${FENCING:-on}
       FAULTS: 'on'
       INSTANCE: ray-worker-extra
+      RECEIVER_TOKEN: ${RECEIVER_TOKEN:-dev-receiver-token}
+      RECEIVER_URL: http://api:8000
+      WEB_API_URL: http://nginx
+      WEB_API_TOKEN: ${WEB_API_TOKEN:-dev-token}
+      TICKET_CHECK_MODE: ${TICKET_CHECK_MODE:-web}
+      TICKET_CHECK_MIN_MS: ${TICKET_CHECK_MIN_MS:-100}
+      TICKET_CHECK_MAX_MS: ${TICKET_CHECK_MAX_MS:-500}
     volumes:
     - data:/data
     - faults:/faults
@@ -876,6 +905,7 @@ services:
       API_URL: http://api:8000
       API_TOKEN: ${API_TOKEN:-dev-token}
       LEASE_TTL_S: ${LEASE_TTL_S:-5}
+      COORDINATOR_TOKEN: ${COORDINATOR_TOKEN:-dev-coordinator-token}
       FAULTS: 'on'
       INSTANCE: coordinator-a
     volumes:
@@ -894,6 +924,7 @@ services:
       API_URL: http://api:8000
       API_TOKEN: ${API_TOKEN:-dev-token}
       LEASE_TTL_S: ${LEASE_TTL_S:-5}
+      COORDINATOR_TOKEN: ${COORDINATOR_TOKEN:-dev-coordinator-token}
       FAULTS: 'on'
       INSTANCE: coordinator-b
     volumes:

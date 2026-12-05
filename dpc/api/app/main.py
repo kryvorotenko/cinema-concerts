@@ -1,15 +1,15 @@
 """The `api` process: `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
 
 Where each lab plugs in (item numbers of the guide):
-  TODO (O1.1-O1.5, D1.4) the receiver route of your card (202), the bounded queue and
-                    the worker pool started in `lifespan`, the shared resource and its lock, the
-                    time log; metrics.gauge("queue_length", ...) for /metrics (O1.5)
-  TODO (O2.1-O2.4, D2.5, D2.6)  POST /v1/compute and its state, the parallel computation, cancel
-  TODO (O3.1-O3.4, D3.3, D3.4)  Ray tasks (this image also runs ray-head and ray-worker), the effect
-                    table and fault("after_effect_before_ack")
+  DONE (O1.1-O1.4) the scan queue, worker pool and protected sector effect.
+  DONE (O2.1/O2.3/O2.4) POST /v1/compute and reproducible process experiments.
+  TODO (O1.5, D1.4; O2.2, D2.1-D2.6) optional extensions are not selected.
+  DONE (O3.1/O3.3/O3.4) Ray tasks, transactional receiver, and worker retry fault.
+  TODO (O3.2, D3.1-D3.4) optional Ray extensions are not selected.
   TODO (O4.2)       POST /v1/reports/main/refresh calls the given Spark runner (RUNNER_URL)
   TODO (O5.x)       GET /v1/panel, /v1/panel/batch: the windows written by your stream job
-  TODO (O6.x)       GET /v1/coordinator, /v1/history; coordinators are separate processes
+  DONE (O6.1/O6.2) etcd lease leaders, resource generation registry, fenced waitlist assignment.
+  TODO (O6.3, D6.x) optional coordination extensions are not selected.
 Protect your /v1 routers with `dependencies=[Depends(auth.require_token)]`.
 """
 
@@ -19,19 +19,19 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import config, db, middleware, problems, service
+from . import compute, config, coordination, db, middleware, problems, service, scans
 from .jsonlog import log
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await db.open_pool()
-    # TODO (O1.2, O1.3): create the bounded queue and start the worker pool here
+    await scans.runtime.start()
     log("api.started")
 
     yield
 
-    # TODO (D1.4): stop accepting, process what was accepted, then stop the workers
+    await scans.runtime.stop()
     await db.close_pool()
     log("api.stopped")
 
@@ -47,4 +47,9 @@ app.add_middleware(
 )
 problems.install(app)
 app.include_router(service.router)
-# app.include_router(your_module.router)
+app.include_router(scans.router)
+app.include_router(scans.internal_router)
+app.include_router(compute.router)
+app.include_router(coordination.router)
+app.include_router(coordination.coordinator_router)
+app.include_router(coordination.web_router)
