@@ -1,6 +1,6 @@
 # C01. Кінотеатри й концерти
 
-Спільний каркас для курсів «Обмін даними у Web-застосунках» і «Розподілені та паралельні обчислення». Лабораторні роботи ще не реалізовані.
+Спільний проєкт для курсів «Обмін даними у Web-застосунках» і «Розподілені та паралельні обчислення». DPC ЛР1 реалізована та перевірена на локальних fixtures; інтеграція з майбутнім Web ticket API очікує його реалізації. Інші лабораторні ще не реалізовані.
 
 ## Початок роботи
 
@@ -28,11 +28,65 @@ python experiments/check_foundation.py
 |---|---|
 | `docker-compose.yml` | Єдиний запуск, порти, спільні PostgreSQL і Kafka |
 | `.env.example`, `config/project.env` | Параметри й спільні константи |
-| `migrations/001_shared_foundation.sql` | Початкова схема для обох курсів |
+| `migrations/001_shared_foundation.sql`, `010_dpc_scans.sql` | Спільна схема та життєвий цикл DPC scans |
 | `web/`, `dpc/` | Компоненти відповідних курсів |
 | `experiments/`, `results/` | Сценарії перевірки й майбутні результати |
 | `docs/contracts/` | Контракт команди: таблиці, топіки, порти й запуск |
 | `docs/knowledge/`, `AGENTS.md` | Збережені вимоги методичок і розподіл роботи |
+
+## Web ЛР1
+
+Каталог і утримання місць: `GET /v1/events` (виконання; `id` = `performance_id`), `GET /v1/events/{id}/categories`, `POST /v1/holds` (201 + Location, одна транзакція, 10 хвилин), `GET /v1/holds` (курсор), `GET /v1/holds/{id}`; для DPC — `GET /v1/tickets/{code}` (код або `ticket_id`) із Bearer `WEB_API_TOKEN`. У ЛР1–ЛР2 користувач задавався заголовком `X-User-Id` (`usr-alice`, `usr-bob`, `usr-staff`, міграція `020_web_demo_seed.sql`); з ЛР3 його замінює вхід за паролем. Контракт: [web/openapi.yaml](web/openapi.yaml); модель, стани й інваріанти: [docs/contracts/WEB-LR1.md](docs/contracts/WEB-LR1.md); результати й межі перевірки: [results/web-lr1.md](results/web-lr1.md).
+
+```powershell
+docker compose up -d --build
+Get-Content -Raw experiments/web_lr1_reset.sql | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U app -d app
+python experiments/test_web_lr1.py
+Get-Content -Raw experiments/web_dpc_e2e_prepare.sql | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U app -d app
+python experiments/test_web_dpc_e2e.py
+npx @redocly/cli lint --config web/redocly.yaml web/openapi.yaml
+```
+
+Клієнт: `python -m http.server 8081 --bind 127.0.0.1 --directory web/client`, відкрити http://localhost:8081.
+
+## Web ЛР2
+
+Ідемпотентність і інваріант під конкуренцією: атомарне зменшення залишку, заголовок `Idempotency-Key` для `POST /v1/holds` (повтор повертає збережену відповідь із `Idempotent-Replayed: true`), 409 `request-in-progress`, 503 `overloaded`, точка відмови після commit і клієнтський повтор із тим самим ключем. Міграція `021_web_idempotency.sql`. Контракт і рішення: [docs/contracts/WEB-LR2.md](docs/contracts/WEB-LR2.md); результати: [results/web-lr2.md](results/web-lr2.md).
+
+```powershell
+docker compose up -d --build
+docker compose restart nginx
+Get-Content -Raw experiments/web_lr2_reset.sql | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U app -d app
+python experiments/test_web_lr2.py
+node experiments/test_web_lr2_client.mjs
+```
+
+## Web ЛР3
+
+Вхід за паролем, сесія в cookie `session` (HttpOnly, SameSite=Lax), власник об'єкта лише з сесії, `PATCH /v1/holds/{id}`, дії персоналу `close-sales` і `open-sales`, захист від міжсайтового запиту (403 `csrf-rejected`). Міграція `022_web_sessions.sql`; заголовок `X-User-Id` більше не приймається. Демо-входи: `alice@example.invalid` / `alice-pass`, `bob@example.invalid` / `bob-pass`, `staff@example.invalid` / `staff-pass`. Контракт і рішення: [docs/contracts/WEB-LR3.md](docs/contracts/WEB-LR3.md); результати: [results/web-lr3.md](results/web-lr3.md).
+
+```powershell
+Get-Content -Raw experiments/web_lr2_reset.sql | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U app -d app
+python experiments/test_web_lr3.py
+```
+
+Клієнт ЛР3 і далі відкривається на http://localhost:8081 після запуску `python -m http.server 8081 --bind 127.0.0.1 --directory web/client`.
+
+## Web ЛР6
+
+Конкретні місця (ряд і номер) замість лічильника категорії за прапорцем `explicit-seats`, межа повернення до попередньої версії та коректне завершення за SIGTERM (`/ready` 503, дозавершення розпочатих запитів). Міграція `023_web_seats.sql`. Контракт і рішення: [docs/contracts/WEB-LR6.md](docs/contracts/WEB-LR6.md); результати: [results/web-lr6.md](results/web-lr6.md).
+
+```powershell
+docker compose up -d --build
+docker compose restart nginx
+docker compose exec app-a python -m app.seats_admin backfill
+docker compose exec app-a python -m app.seats_admin check
+python experiments/test_web_lr6.py
+docker compose run --rm --no-deps -v "${PWD}/experiments:/srv/experiments" app-a python /srv/experiments/test_web_lr6_shutdown.py
+docker compose exec postgres psql -U app -d app -c "UPDATE feature_flags SET enabled = true WHERE name = 'explicit-seats'"
+```
+
+Змінні для тестів: `BASES` (адреси екземплярів через кому) і `DATABASE_URL`.
 
 ## Контракт команди
 

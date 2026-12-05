@@ -38,6 +38,10 @@ fencing_token в bookings зарезервовано за запитом ком�
 
 ## Kafka
 
+DPC ЛР1 додала `migrations/010_dpc_scans.sql`, HTTP API та окремий контракт
+[DPC-LR1.md](DPC-LR1.md). Web ticket API іще очікує реалізацію учасника 1;
+саме він підтвердить формат сервісної відповіді.
+
 | Топік | Константа | Ключ повідомлення | Призначення |
 |---|---|---|---|
 | domain-events | TOPIC_DOMAIN_EVENTS | aggregate_id | Web ЛР4: hold.created/payment.requested/payment.succeeded/payment.failed/event.rescheduled |
@@ -61,6 +65,31 @@ stream delivery — за event_id, це різні ключі й гаранті�
 replication factor 1. Для керованого досліду О5.3 до першої ініціалізації
 задайте TELEMETRY_PARTITIONS=1 або використайте окремий тестовий топік.
 Повтор broker-init безпечний, але **не змінює** partitions існуючого топіка.
+
+## Web ЛР1
+
+Каталог, утримання місць і перевірка квитка для DPC: контракт, стани та інваріанти — [WEB-LR1.md](WEB-LR1.md),
+маршрути — [web/openapi.yaml](../../web/openapi.yaml). Міграція `020_web_demo_seed.sql` лише додає демоданні.
+`GET /v1/tickets/{code}` приймає код квитка або `ticket_id`. Пропозиція нумерації міграцій за учасниками
+(ще не прийнята командою) — у WEB-LR1.md.
+
+## Web ЛР2
+
+Інваріант `available` за одночасних запитів, обов'язковий `Idempotency-Key` для `POST /v1/holds`, відмова
+`after_commit_before_response` і повтор на клієнті: [WEB-LR2.md](WEB-LR2.md). Міграція `021_web_idempotency.sql` додає
+таблицю `idempotency_keys`; таблиці `operations` ЛР4 вона не замінює.
+
+## Web ЛР3
+
+Вхід за паролем, сесія в cookie, власник об'єкта лише з сесії, роль персоналу й захист від міжсайтового запиту:
+[WEB-LR3.md](WEB-LR3.md). Міграція `022_web_sessions.sql` додає таблицю `sessions` і хеші демопаролів. Заголовок
+`X-User-Id` більше не приймається; маршрут `GET /v1/tickets/{code}` для DPC лишається під сервісним токеном.
+
+## Web ЛР6
+
+Конкретні місця за рядом і номером замість лічильника категорії, прапорець `explicit-seats`, межа повернення та
+коректне завершення процесу за SIGTERM: [WEB-LR6.md](WEB-LR6.md). Міграція `023_web_seats.sql` лише додає таблицю
+`booking_seats`, тригер і таблицю `feature_flags`; наповнення місцями — `python -m app.seats_admin backfill`.
 
 ## Порти й спільні конфіги
 
