@@ -25,6 +25,9 @@ dpc:
   compute:
     tolerance: 1.0e-6
     bench_n: 5000000
+    modes:
+      param: sum_mode
+      values: [none, lock, local]
   reports:
     wait_field: state
     field: rows
@@ -38,5 +41,43 @@ dpc:
     coordinator-b: coordinator-b
   lease_ttl_s: 5
 
-# Fill from topic C01 after defining the contracts and state ownership.
-scenario: []
+# The seeded Alice booking owns tkt-demo-1. DPC checks that Web-issued ticket;
+# retrying the same scan ID is safe because the request body is identical.
+scenario:
+  - name: web-ticket-booking
+    part: web
+    user: reader
+    method: GET
+    path: /v1/holds/bk-demo-1
+    status: 200
+    expect:
+      id: bk-demo-1
+      status: confirmed
+  - name: dpc-admit-web-ticket
+    part: dpc
+    method: POST
+    path: /v1/scans
+    body:
+      scan_id: teacher-c01-demo-scan
+      ticket_id: tkt-demo-1
+      gate: gate-1
+      sector_id: e2e-sector-jazz
+      event_time: '2035-06-01T16:30:00.000Z'
+    idempotent: true
+    status: 202
+  - name: dpc-scan-result
+    part: dpc
+    method: GET
+    path: /v1/scans/teacher-c01-demo-scan
+    status: 200
+    expect:
+      state: done
+    wait: 30
+  - name: web-booking-still-confirmed
+    part: web
+    user: reader
+    method: GET
+    path: /v1/holds/bk-demo-1
+    status: 200
+    expect:
+      status: confirmed

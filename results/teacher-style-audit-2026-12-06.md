@@ -1,5 +1,22 @@
 # Перевірка способом викладача — 2026-12-06
 
+## Закриття виявлених пунктів (поточний `main` після цього звіту)
+
+- `checks.yaml` має зв'язаний C01 сценарій: Alice читає власне підтверджене
+  Web booking `bk-demo-1`, DPC сканує його ticket `tkt-demo-1`, стан scan стає
+  `done`, Web booking лишається `confirmed`. Живий зовнішній прогін:
+  login 200, booking 200, sector 200, scan 202, state `done`.
+- DPC О2.4 тепер має HTTP параметр `sum_mode: none|lock|local` і відповідний
+  `compute.modes` у YAML. Однаковий запит із 4 процесами: `none` дав
+  23250.0154 проти еталона 86491.9865; `lock` і `local` дали
+  86491.9865 (похибка 1.46e-11). Попередній CLI дослід lost update теж пройшов.
+- DPC OpenAPI включає всі 16 публічних маршрутів, робочі examples і схеми
+  запитів/відповідей із FastAPI. Redocly lint тепер завершується з кодом 0;
+  залишає 5 рекомендацій щодо localhost та публічних health/metrics маршрутів.
+- Повторно пройшли `test_dpc_compute_api.py`, `test_dpc_compute.py`,
+  `test_web_dpc_return_e2e.py`, `test_dpc_coordination.py`. Повний бінарник
+  checker викладача досі недоступний, отже його оцінка не заявляється.
+
 Зразок: `cinema-concerts-report-1-16.pdf`, commit `68d1e3f` від 19.11.2026.
 Його FAIL описують **старий стан**, тому оцінки з нього не перенесено.
 Використано сам порядок: конфігурація `checks.yaml` → OpenAPI/приклади →
@@ -35,7 +52,7 @@
 | DPC 2 | Поточний `test_dpc_compute_api.py`: value/reference/error/wall_s/workers, похибка 1.46e-11; попередній benchmark 1/2/4 процеси | О2.1/О2.3 доказані; О2.4 через HTTP **не готовий**: `sum_mode` не приймається API, порівняння лише в експерименті |
 | DPC 3–6 | Попередні live Ray fault, Spark report/worker loss, stream checkpoint fault, coordinator pause/fencing і Web→DPC→Web ticket | Докази є в інтеграційних звітах; checker викладача не запускався |
 
-## Що залишиться FAIL/SKIP у перевірці викладача
+## Початкові розриви аудиту (закриті вище)
 
 1. `scenario: []` у `checks.yaml`: checker не зможе зарахувати спільний
    сценарій, хоча `experiments/test_web_dpc_return_e2e.py` проходить. Формат

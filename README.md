@@ -135,7 +135,7 @@ SQL-перевірка відкочує свої тестові дані. Роз
 
 ## DPC ЛР2
 
-`POST /v1/compute` обчислює очікувану кількість проходів за моделлю `λ(t)=120·t·exp(-t/30)`, `0≤t≤90` хв. Параметри: `a`, `b`, `n`, `workers`, `method`, `order`; для досліду гранулярності також `chunks_per_worker`. Підтримуються пари `midpoint/2` і `simpson/4`. Відповідь містить `value`, аналітичний `reference`, абсолютну `error`, `time_s` та `workers`. CPU розрахунок виконується окремими процесами. [Контракт і відтворення](docs/contracts/DPC-LR2.md), [результати](results/dpc-lr2.md).
+`POST /v1/compute` обчислює очікувану кількість проходів за моделлю `λ(t)=120·t·exp(-t/30)`, `0≤t≤90` хв. Параметри: `a`, `b`, `n`, `workers`, `method`, `order`; для досліду гранулярності також `chunks_per_worker`. `sum_mode=none|lock|local` відтворює О2.4 через HTTP. Підтримуються пари `midpoint/2` і `simpson/4`. Відповідь містить `value`, аналітичний `reference`, абсолютну `error`, `time_s`/`wall_s` та `workers`. CPU розрахунок виконується окремими процесами. [Контракт і відтворення](docs/contracts/DPC-LR2.md), [результати](results/dpc-lr2.md).
 
 ## DPC ЛР1
 

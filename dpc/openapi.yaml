@@ -2,9 +2,12 @@ openapi: 3.1.0
 info:
   title: C01 DPC admission API
   version: 0.1.0
-  description: DPC LR1 admission routes. Other laboratories remain planned.
+  description: C01 DPC admission, parallel calculation, Spark reports, streaming panel and fenced waitlist.
+  license:
+    name: MIT
+    identifier: MIT
 servers:
-  - url: http://localhost:8000
+- url: http://localhost:8000
 components:
   securitySchemes:
     bearerAuth:
@@ -12,162 +15,483 @@ components:
       scheme: bearer
   schemas:
     ScanInput:
-      type: object
-      required: [scan_id, ticket_id, gate, sector_id, event_time]
       properties:
-        scan_id: {type: string, minLength: 1}
-        ticket_id: {type: string, minLength: 1}
-        ticket_code: {type: string, minLength: 1}
-        gate: {type: string, minLength: 1}
-        sector_id: {type: string, minLength: 1}
-        event_time: {type: string, format: date-time}
+        scan_id:
+          type: string
+          minLength: 1
+          title: Scan Id
+        ticket_id:
+          type: string
+          minLength: 1
+          title: Ticket Id
+        ticket_code:
+          anyOf:
+          - type: string
+            minLength: 1
+          - type: 'null'
+          title: Ticket Code
+        gate:
+          type: string
+          minLength: 1
+          title: Gate
+        sector_id:
+          type: string
+          minLength: 1
+          title: Sector Id
+        event_time:
+          type: string
+          format: date-time
+          title: Event Time
+      type: object
+      required:
+      - scan_id
+      - ticket_id
+      - gate
+      - sector_id
+      - event_time
+      title: ScanInput
     ComputeInput:
-      type: object
-      required: [a, b, n, workers, method, order]
       properties:
-        a: {type: number, minimum: 0, maximum: 90}
-        b: {type: number, exclusiveMinimum: 0, maximum: 90}
-        n: {type: integer, minimum: 1, maximum: 20000000}
-        workers: {type: integer, minimum: 1, maximum: 4}
-        method: {type: string, enum: [midpoint, simpson]}
-        order: {type: integer, enum: [2, 4]}
-        chunks_per_worker: {type: integer, minimum: 1, maximum: 16, default: 1}
-    Problem:
+        a:
+          type: number
+          maximum: 90.0
+          minimum: 0.0
+          title: A
+        b:
+          type: number
+          maximum: 90.0
+          exclusiveMinimum: 0.0
+          title: B
+        n:
+          type: integer
+          maximum: 20000000.0
+          minimum: 1.0
+          title: N
+        workers:
+          type: integer
+          maximum: 4.0
+          minimum: 1.0
+          title: Workers
+        method:
+          type: string
+          title: Method
+        order:
+          type: integer
+          title: Order
+        chunks_per_worker:
+          type: integer
+          maximum: 16.0
+          minimum: 1.0
+          title: Chunks Per Worker
+          default: 1
+        sum_mode:
+          type: string
+          enum:
+          - none
+          - lock
+          - local
+          default: local
       type: object
-      required: [type, title, status, instance]
+      required:
+      - a
+      - b
+      - n
+      - workers
+      - method
+      - order
+      title: ComputeInput
+    HTTPValidationError:
       properties:
-        type: {type: string}
-        title: {type: string}
-        status: {type: integer}
-        detail: {type: string}
-        instance: {type: string}
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+    WaitlistInput:
+      properties:
+        waitlist_id:
+          type: string
+          minLength: 1
+          title: Waitlist Id
+        performance_id:
+          type: string
+          minLength: 1
+          title: Performance Id
+        buyer_id:
+          type: string
+          minLength: 1
+          title: Buyer Id
+      type: object
+      required:
+      - waitlist_id
+      - performance_id
+      - buyer_id
+      title: WaitlistInput
 paths:
   /v1/waitlist:
     post:
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       description: Enqueue a buyer for a performance's returned-seat reserve.
       requestBody:
-        required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [waitlist_id, performance_id, buyer_id]
-              properties:
-                waitlist_id: {type: string, minLength: 1}
-                performance_id: {type: string, minLength: 1}
-                buyer_id: {type: string, minLength: 1}
+              $ref: '#/components/schemas/WaitlistInput'
+        required: true
       responses:
-        '201': {description: Buyer queued}
-        '401': {description: API token required}
-        '409': {description: Duplicate waitlist entry}
+        '201':
+          description: Buyer queued
+          content:
+            application/json:
+              schema: {}
+        '401':
+          description: API token required
+        '409':
+          description: Duplicate waitlist entry
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation response
+      operationId: post_v1_waitlist
+      summary: POST /v1/waitlist
   /v1/coordinator:
     get:
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       responses:
-        '200': {description: Currently registered owner and etcd generation}
+        '200':
+          description: Currently registered owner and etcd generation
+          content:
+            application/json:
+              schema: {}
+        '401':
+          description: Bearer token missing or invalid
+      operationId: get_v1_coordinator
+      summary: GET /v1/coordinator
   /v1/history:
     get:
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       responses:
-        '200': {description: Registration, assignment and rejected-write history}
+        '200':
+          description: Registration, assignment and rejected-write history
+        '401':
+          description: Bearer token missing or invalid
+      operationId: get_v1_history
+      summary: GET /v1/history
   /v1/compute:
     post:
       operationId: computeArrivals
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       description: Integrate C01 arrivals using CPU child processes.
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ComputeInput'}
+            schema:
+              $ref: '#/components/schemas/ComputeInput'
+            examples:
+              normal:
+                value:
+                  a: 0
+                  b: 90
+                  n: 10000
+                  workers: 4
+                  method: simpson
+                  order: 4
+                  sum_mode: local
       responses:
-        '200': {description: Numerical value, analytic reference, error, wall_s, time_s and worker count}
-        '400': {description: Invalid interval or method/order pair}
-        '401': {description: Bearer token required}
-        '503': {description: Process pool unavailable}
+        '200':
+          description: Numerical value, analytic reference, error, wall_s, time_s and worker count
+        '400':
+          description: Invalid interval or method/order pair
+        '401':
+          description: Bearer token required
+        '503':
+          description: Process pool unavailable
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation response
+      summary: POST /v1/compute
   /health:
     get:
       responses:
-        '200': {description: Process is alive}
+        '200':
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: string
+                type: object
+                title: Response Health Health Get
+      operationId: get_health
+      summary: GET /health
+      security: []
   /metrics:
     get:
       responses:
-        '200': {description: Runtime counters and HTTP latency summary}
+        '200':
+          description: Runtime counters and HTTP latency summary
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Metrics Metrics Get
+      operationId: get_metrics
+      summary: GET /metrics
+      security: []
   /v1/scans:
     post:
       x-course: receiver
       operationId: submitScan
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ScanInput'}
+            schema:
+              $ref: '#/components/schemas/ScanInput'
             examples:
               normal:
-                value: {scan_id: '{uuid}', ticket_id: dpc-test-ticket-30, ticket_code: dpc-test-code-30, gate: gate-a, sector_id: dpc-test-sector, event_time: '2040-10-12T17:00:00Z'}
+                value:
+                  scan_id: '{uuid}'
+                  ticket_id: dpc-test-ticket-30
+                  ticket_code: dpc-test-code-30
+                  gate: gate-a
+                  sector_id: dpc-test-sector
+                  event_time: '2040-10-12T17:00:00Z'
       responses:
-        '202': {description: Accepted into bounded queue}
-        '400': {description: Invalid input}
-        '401': {description: Bearer token missing or invalid}
-        '409': {description: scan_id reused with different content}
-        '429': {description: Queue full, Retry-After header set}
-        '503': {description: Service draining}
+        '202':
+          description: Accepted into bounded queue
+          content:
+            application/json:
+              schema: {}
+        '400':
+          description: Invalid input
+        '401':
+          description: Bearer token missing or invalid
+        '409':
+          description: scan_id reused with different content
+        '429':
+          description: Queue full; Retry-After header set
+        '503':
+          description: Service draining
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation response
+      summary: POST /v1/scans
   /v1/scans/{scan_id}:
     get:
       x-course: request-state
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       parameters:
-        - in: path
-          name: scan_id
-          required: true
-          schema: {type: string}
+      - in: path
+        name: scan_id
+        required: true
+        schema:
+          type: string
       responses:
-        '200': {description: State and decision of a scan}
-        '404': {description: Scan not found}
+        '200':
+          description: State and decision of a scan
+          content:
+            application/json:
+              schema: {}
+        '404':
+          description: Scan not found
+        '401':
+          description: Bearer token missing or invalid
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation response
+      operationId: get_v1_scans_scan_id
+      summary: GET /v1/scans/{scan_id}
   /v1/sector/{sector_id}:
     get:
       x-course: resource-state
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       parameters:
-        - in: path
-          name: sector_id
-          required: true
-          schema: {type: string}
+      - in: path
+        name: sector_id
+        required: true
+        schema:
+          type: string
       responses:
-        '200': {description: Sector capacity and inside count; invariant_ok is true when 0 <= inside <= capacity}
-        '404': {description: Sector not found}
+        '200':
+          description: Sector capacity and inside count; invariant_ok is true when 0 <= inside <= capacity
+          content:
+            application/json:
+              schema: {}
+        '404':
+          description: Sector not found
+        '401':
+          description: Bearer token missing or invalid
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation response
+      operationId: get_v1_sector_sector_id
+      summary: GET /v1/sector/{sector_id}
   /v1/reports/main/refresh:
     post:
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       responses:
-        '202': {description: Spark report started, Location points to /v1/reports/main}
-        '401': {description: API token required}
-        '409': {description: Report already running}
-        '503': {description: Spark runner unavailable}
+        '202':
+          description: Spark report started; Location points to /v1/reports/main
+        '401':
+          description: API token required
+        '409':
+          description: Report already running
+        '503':
+          description: Spark runner unavailable
+      operationId: post_v1_reports_main_refresh
+      summary: POST /v1/reports/main/refresh
   /v1/reports/main:
     get:
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       responses:
-        '200': {description: Report state and result rows when done}
-        '401': {description: API token required}
+        '200':
+          description: Report state and result rows when done
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Report V1 Reports Main Get
+        '401':
+          description: API token required
+      operationId: get_v1_reports_main
+      summary: GET /v1/reports/main
   /v1/reports/main/reference:
     get:
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       responses:
-        '200': {description: Independent reference rows}
-        '401': {description: API token required}
-        '404': {description: Reference file not prepared}
+        '200':
+          description: Independent reference rows
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Reference V1 Reports Main Reference Get
+        '401':
+          description: API token required
+        '404':
+          description: Reference file not prepared
+      operationId: get_v1_reports_main_reference
+      summary: GET /v1/reports/main/reference
   /v1/panel:
     get:
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       responses:
-        '200': {description: Finalized one-minute windows from Spark stream}
-        '401': {description: API token required}
+        '200':
+          description: Finalized one-minute windows from Spark stream
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Panel V1 Panel Get
+        '401':
+          description: API token required
+      operationId: get_v1_panel
+      summary: GET /v1/panel
   /v1/panel/batch:
     get:
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       responses:
-        '200': {description: Independent batch calculation of windows}
-        '401': {description: API token required}
+        '200':
+          description: Independent batch calculation of windows
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Panel Batch V1 Panel Batch Get
+        '401':
+          description: API token required
+      operationId: get_v1_panel_batch
+      summary: GET /v1/panel/batch
+  /ready:
+    get:
+      operationId: get_ready
+      summary: Readiness
+      security: []
+      responses:
+        '200':
+          description: Ready
+        '503':
+          description: Not ready
+  /metrics/prom:
+    get:
+      operationId: get_prometheus_metrics
+      summary: Prometheus metrics
+      security: []
+      responses:
+        '200':
+          description: Prometheus text metrics
+  /v1/reports/main/published:
+    get:
+      operationId: get_published_report
+      summary: Published batch report
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Published report
+        '401':
+          description: API token required
+        '404':
+          description: No published report
