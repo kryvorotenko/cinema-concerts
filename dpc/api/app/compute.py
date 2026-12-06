@@ -49,9 +49,10 @@ def calculate(a: float, b: float, n: int, workers: int, method: str,
         parts = [future.result() for future in futures]
     value = math.fsum(parts)
     target = reference(a, b)
+    elapsed = time.perf_counter() - started
     return {
         "value": value, "reference": target, "error": abs(value - target),
-        "time_s": time.perf_counter() - started, "workers": workers,
+        "time_s": elapsed, "wall_s": elapsed, "workers": workers,
         "method": method, "order": 2 if method == "midpoint" else 4,
         "n": n, "chunks_per_worker": chunks_per_worker,
     }

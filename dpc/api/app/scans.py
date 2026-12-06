@@ -286,4 +286,5 @@ async def get_sector(sector_id: str):
         row = await (await conn.execute("SELECT id,screening_id AS performance_id,capacity,inside FROM sectors WHERE id=%s", (sector_id,))).fetchone()
     if row is None:
         raise Problem(404, "sector-not-found", "Sector not found")
+    row["invariant_ok"] = 0 <= row["inside"] <= row["capacity"]
     return row

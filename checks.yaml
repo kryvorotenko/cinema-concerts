@@ -9,11 +9,34 @@ dpc:
   base: http://localhost:8000
   items: []
   services:
+    api: api
     postgres: postgres
     migrate: migrate
+    spark-worker-1: spark-worker-1
+    stream: stream
+    coordinator-a: coordinator-a
+    coordinator-b: coordinator-b
     kafka-ui: kafka-ui
     prometheus: dpc-prometheus
     grafana: dpc-grafana
+  resource:
+    path: /v1/sector/dpc-test-sector
+    ok_field: invariant_ok
+  compute:
+    tolerance: 1.0e-6
+    bench_n: 5000000
+  reports:
+    wait_field: state
+    field: rows
+    keys: [performance_id, gate]
+    tolerance: 1.0e-9
+  panel:
+    field: windows
+    keys: [gate, window_start]
+  coordinators:
+    coordinator-a: coordinator-a
+    coordinator-b: coordinator-b
+  lease_ttl_s: 5
 
 # Fill from topic C01 after defining the contracts and state ownership.
 scenario: []

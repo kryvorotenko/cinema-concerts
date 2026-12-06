@@ -13,7 +13,7 @@ components:
   schemas:
     ScanInput:
       type: object
-      required: [scan_id, ticket_id, ticket_code, gate, sector_id, event_time]
+      required: [scan_id, ticket_id, gate, sector_id, event_time]
       properties:
         scan_id: {type: string, minLength: 1}
         ticket_id: {type: string, minLength: 1}
@@ -73,6 +73,7 @@ paths:
         '200': {description: Registration, assignment and rejected-write history}
   /v1/compute:
     post:
+      operationId: computeArrivals
       security: [{bearerAuth: []}]
       description: Integrate C01 arrivals using CPU child processes.
       requestBody:
@@ -81,7 +82,7 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/ComputeInput'}
       responses:
-        '200': {description: Numerical value, analytic reference, error, elapsed time and worker count}
+        '200': {description: Numerical value, analytic reference, error, wall_s, time_s and worker count}
         '400': {description: Invalid interval or method/order pair}
         '401': {description: Bearer token required}
         '503': {description: Process pool unavailable}
@@ -95,12 +96,17 @@ paths:
         '200': {description: Runtime counters and HTTP latency summary}
   /v1/scans:
     post:
+      x-course: receiver
+      operationId: submitScan
       security: [{bearerAuth: []}]
       requestBody:
         required: true
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ScanInput'}
+            examples:
+              normal:
+                value: {scan_id: '{uuid}', ticket_id: dpc-test-ticket-30, ticket_code: dpc-test-code-30, gate: gate-a, sector_id: dpc-test-sector, event_time: '2040-10-12T17:00:00Z'}
       responses:
         '202': {description: Accepted into bounded queue}
         '400': {description: Invalid input}
@@ -110,6 +116,7 @@ paths:
         '503': {description: Service draining}
   /v1/scans/{scan_id}:
     get:
+      x-course: request-state
       security: [{bearerAuth: []}]
       parameters:
         - in: path
@@ -121,6 +128,7 @@ paths:
         '404': {description: Scan not found}
   /v1/sector/{sector_id}:
     get:
+      x-course: resource-state
       security: [{bearerAuth: []}]
       parameters:
         - in: path
@@ -128,5 +136,38 @@ paths:
           required: true
           schema: {type: string}
       responses:
-        '200': {description: Sector capacity and inside count}
+        '200': {description: Sector capacity and inside count; invariant_ok is true when 0 <= inside <= capacity}
         '404': {description: Sector not found}
+  /v1/reports/main/refresh:
+    post:
+      security: [{bearerAuth: []}]
+      responses:
+        '202': {description: Spark report started, Location points to /v1/reports/main}
+        '401': {description: API token required}
+        '409': {description: Report already running}
+        '503': {description: Spark runner unavailable}
+  /v1/reports/main:
+    get:
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Report state and result rows when done}
+        '401': {description: API token required}
+  /v1/reports/main/reference:
+    get:
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Independent reference rows}
+        '401': {description: API token required}
+        '404': {description: Reference file not prepared}
+  /v1/panel:
+    get:
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Finalized one-minute windows from Spark stream}
+        '401': {description: API token required}
+  /v1/panel/batch:
+    get:
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Independent batch calculation of windows}
+        '401': {description: API token required}
