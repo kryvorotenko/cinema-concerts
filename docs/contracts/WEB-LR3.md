@@ -1,7 +1,7 @@
 # Web ЛР3: вхід і доступ
 
 Стан на 2026-11-26. Виконавець — учасник 1. Побудовано на ЛР1 і ЛР2 ([WEB-LR1.md](WEB-LR1.md), [WEB-LR2.md](WEB-LR2.md));
-результати запусків — [results/web-lr3.md](../../results/web-lr3.md), маршрути — [web/openapi.yaml](../../web/openapi.yaml).
+сценарії перевірки — в `experiments/`, маршрути — [web/openapi.yaml](../../web/openapi.yaml).
 
 ## Що зроблено (пункти методички)
 

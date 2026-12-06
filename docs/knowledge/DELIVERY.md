@@ -26,7 +26,7 @@ SQL migrations/NNN_name.sql по порядку либо полноценная 
 Иные технологии допустимы при объяснении эквивалентных механизмов.
 
 Целевая организация пользователя: `web/`, `dpc/`, `migrations/`, `experiments/`,
-`results/`, `docs/`, root Compose/checks/.env.example/README. Внесение этой структуры
+`docs/`, root Compose/checks/.env.example/README. Внесение этой структуры
 не означает реализацию лабораторных. Не писать фиктивные результаты в results.
 
 ## Девять разделов итогового README

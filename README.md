@@ -1,11 +1,11 @@
 # C01. Кінотеатри й концерти
 
 Спільний проєкт Web і DPC з однією PostgreSQL, Kafka та кореневим Docker Compose.
-Підсумки перевірки 12 лабораторних: [інтеграційний звіт](results/integration-2026-12-06.md). Відповідність реальних HTTP-відповідей контрактам: [перевірка OpenAPI](results/openapi-runtime-2026-12-06.md). [Чистий старт, приклади запитів і два проходи](results/clean-start-2026-12-06.md). Карта команд — [experiments/README.md](experiments/README.md).
+Команди для перевірки спільного проєкту — в [experiments/README.md](experiments/README.md).
 
 ## Початок роботи
 
-Потрібні Docker Desktop/Engine з Compose v2.20+, Python 3.11+ і Node.js 20+. Перевірено 6 грудня 2026 року на Windows 11, Docker Desktop 4.x, Compose v2.x, 8 фізичних ядрах і 16 ГБ RAM. Мінімум для базового стека — 4 ГБ RAM; для всіх профілів — 12 ГБ RAM. Перед запуском встановіть залежності перевірок: `python -m pip install -r requirements-checks.txt`.
+Потрібні Docker Desktop/Engine з Compose v2.20+, Python 3.14+ і Node.js 20+. Орієнтир для запуску: 8 фізичних ядер і 16 ГБ RAM. Мінімум для базового стека — 4 ГБ RAM; для всіх профілів — 12 ГБ RAM. Перед запуском встановіть залежності перевірок: `python -m pip install -r requirements-checks.txt`.
 
 Перший запуск із кореня проєкту (після `git pull` та одноразового `Copy-Item .env.example .env`):
 
@@ -27,7 +27,7 @@ Compose автоматично застосовує міграції та ств
 | `.env.example`, `config/project.env` | Параметри й спільні константи |
 | `migrations/` | Спільна схема `001` і версійні міграції обох курсів |
 | `web/`, `dpc/` | Компоненти відповідних курсів |
-| `experiments/`, `results/` | Відтворювані сценарії та фактичні результати |
+| `experiments/` | Відтворювані сценарії перевірки |
 | `docs/contracts/` | Контракт команди: таблиці, топіки, порти й запуск |
 | `docs/knowledge/`, `AGENTS.md` | Збережені вимоги методичок і розподіл роботи |
 
@@ -51,17 +51,17 @@ python experiments/check_openapi_runtime.py
 
 ## Web ЛР1
 
-Каталог і утримання місць: `GET /v1/events` (виконання; `id` = `performance_id`), `GET /v1/events/{id}/categories`, `POST /v1/holds` (201 + Location, одна транзакція, 10 хвилин), `GET /v1/holds` (курсор), `GET /v1/holds/{id}`; для DPC — `GET /v1/tickets/{code}` (код або `ticket_id`) із Bearer `WEB_API_TOKEN`. У ЛР1–ЛР2 користувач задавався заголовком `X-User-Id` (`usr-alice`, `usr-bob`, `usr-staff`, міграція `020_web_demo_seed.sql`); з ЛР3 його замінює вхід за паролем. Контракт: [web/openapi.yaml](web/openapi.yaml); модель, стани й інваріанти: [docs/contracts/WEB-LR1.md](docs/contracts/WEB-LR1.md); результати й межі перевірки: [results/web-lr1.md](results/web-lr1.md).
+Каталог і утримання місць: `GET /v1/events` (виконання; `id` = `performance_id`), `GET /v1/events/{id}/categories`, `POST /v1/holds` (201 + Location, одна транзакція, 10 хвилин), `GET /v1/holds` (курсор), `GET /v1/holds/{id}`; для DPC — `GET /v1/tickets/{code}` (код або `ticket_id`) із Bearer `WEB_API_TOKEN`. У ЛР1–ЛР2 користувач задавався заголовком `X-User-Id` (`usr-alice`, `usr-bob`, `usr-staff`, міграція `020_web_demo_seed.sql`); з ЛР3 його замінює вхід за паролем. Контракт: [web/openapi.yaml](web/openapi.yaml); модель, стани й інваріанти: [docs/contracts/WEB-LR1.md](docs/contracts/WEB-LR1.md).
 
 Клієнт: `python -m http.server 8081 --bind 127.0.0.1 --directory web/client`, відкрити http://localhost:8081.
 
 ## Web ЛР2
 
-Ідемпотентність і інваріант під конкуренцією: атомарне зменшення залишку, заголовок `Idempotency-Key` для `POST /v1/holds` (повтор повертає збережену відповідь із `Idempotent-Replayed: true`), 409 `request-in-progress`, 503 `overloaded`, точка відмови після commit і клієнтський повтор із тим самим ключем. Міграція `021_web_idempotency.sql`. Контракт і рішення: [docs/contracts/WEB-LR2.md](docs/contracts/WEB-LR2.md); результати: [results/web-lr2.md](results/web-lr2.md).
+Ідемпотентність і інваріант під конкуренцією: атомарне зменшення залишку, заголовок `Idempotency-Key` для `POST /v1/holds` (повтор повертає збережену відповідь із `Idempotent-Replayed: true`), 409 `request-in-progress`, 503 `overloaded`, точка відмови після commit і клієнтський повтор із тим самим ключем. Міграція `021_web_idempotency.sql`. Контракт і рішення: [docs/contracts/WEB-LR2.md](docs/contracts/WEB-LR2.md).
 
 ## Web ЛР3
 
-Вхід за паролем, сесія в cookie `session` (HttpOnly, SameSite=Lax), власник об'єкта лише з сесії, `PATCH /v1/holds/{id}`, дії персоналу `close-sales` і `open-sales`, захист від міжсайтового запиту (403 `csrf-rejected`). Міграція `022_web_sessions.sql`; заголовок `X-User-Id` більше не приймається. Демо-входи: `alice@example.invalid` / `alice-pass`, `bob@example.invalid` / `bob-pass`, `staff@example.invalid` / `staff-pass`. Контракт і рішення: [docs/contracts/WEB-LR3.md](docs/contracts/WEB-LR3.md); результати: [results/web-lr3.md](results/web-lr3.md).
+Вхід за паролем, сесія в cookie `session` (HttpOnly, SameSite=Lax), власник об'єкта лише з сесії, `PATCH /v1/holds/{id}`, дії персоналу `close-sales` і `open-sales`, захист від міжсайтового запиту (403 `csrf-rejected`). Міграція `022_web_sessions.sql`; заголовок `X-User-Id` більше не приймається. Демо-входи: `alice@example.invalid` / `alice-pass`, `bob@example.invalid` / `bob-pass`, `staff@example.invalid` / `staff-pass`. Контракт і рішення: [docs/contracts/WEB-LR3.md](docs/contracts/WEB-LR3.md).
 
 Клієнт ЛР3 і далі відкривається на http://localhost:8081 після запуску `python -m http.server 8081 --bind 127.0.0.1 --directory web/client`.
 
@@ -76,7 +76,7 @@ gateway з історією, SSE і відновленням після розр
 
 ## Web ЛР6
 
-Конкретні місця (ряд і номер) замість лічильника категорії за прапорцем `explicit-seats`, межа повернення до попередньої версії та коректне завершення за SIGTERM (`/ready` 503, дозавершення розпочатих запитів). Міграція `023_web_seats.sql`. Контракт і рішення: [docs/contracts/WEB-LR6.md](docs/contracts/WEB-LR6.md); результати: [results/web-lr6.md](results/web-lr6.md).
+Конкретні місця (ряд і номер) замість лічильника категорії за прапорцем `explicit-seats`, межа повернення до попередньої версії та коректне завершення за SIGTERM (`/ready` 503, дозавершення розпочатих запитів). Міграція `023_web_seats.sql`. Контракт і рішення: [docs/contracts/WEB-LR6.md](docs/contracts/WEB-LR6.md).
 
 Змінні для тестів: `BASES` (адреси екземплярів через кому) і `DATABASE_URL`.
 
@@ -94,15 +94,15 @@ SQL-перевірка відкочує свої тестові дані. Роз
 
 ## DPC ЛР6
 
-Два координатори використовують etcd lease до 5 с і реєструють покоління на ресурсі призначень. API атомарно перевіряє fencing generation, призначає заздалегідь зарезервоване Web повернене місце покупцю черги та пише history. Локальний дослід показав failover і відхилення старого покоління; живий Web reserve → DPC assignment → Web ticket перевірено двічі на одному місці. [Контракт](docs/contracts/DPC-LR6.md), [результати](results/integration-2026-12-06.md).
+Два координатори використовують etcd lease до 5 с і реєструють покоління на ресурсі призначень. API атомарно перевіряє fencing generation, призначає заздалегідь зарезервоване Web повернене місце покупцю черги та пише history. Локальний дослід показав failover і відхилення старого покоління; живий Web reserve → DPC assignment → Web ticket перевірено двічі на одному місці. [Контракт](docs/contracts/DPC-LR6.md).
 
 ## DPC ЛР3
 
-`EXECUTION=ray` передає прийняті scans у Ray tasks; task перевіряє квиток, а API приємник атомарно змінює сектор і записує рішення за `ticket_id`. Одноразовий fault `after_effect_before_ack` показав два виклики приємника й один ефект. [Контракт і команди](docs/contracts/DPC-LR3.md), [дослід](results/dpc-lr3.md).
+`EXECUTION=ray` передає прийняті scans у Ray tasks; task перевіряє квиток, а API приємник атомарно змінює сектор і записує рішення за `ticket_id`. Одноразовий fault `after_effect_before_ack` показав два виклики приємника й один ефект. [Контракт і команди](docs/contracts/DPC-LR3.md).
 
 ## DPC ЛР2
 
-`POST /v1/compute` обчислює очікувану кількість проходів за моделлю `λ(t)=120·t·exp(-t/30)`, `0≤t≤90` хв. Параметри: `a`, `b`, `n`, `workers`, `method`, `order`; для досліду гранулярності також `chunks_per_worker`. `sum_mode=none|lock|local` відтворює О2.4 через HTTP. Підтримуються пари `midpoint/2` і `simpson/4`. Відповідь містить `value`, аналітичний `reference`, абсолютну `error`, `time_s`/`wall_s` та `workers`. CPU розрахунок виконується окремими процесами. [Контракт і відтворення](docs/contracts/DPC-LR2.md), [результати](results/dpc-lr2.md).
+`POST /v1/compute` обчислює очікувану кількість проходів за моделлю `λ(t)=120·t·exp(-t/30)`, `0≤t≤90` хв. Параметри: `a`, `b`, `n`, `workers`, `method`, `order`; для досліду гранулярності також `chunks_per_worker`. `sum_mode=none|lock|local` відтворює О2.4 через HTTP. Підтримуються пари `midpoint/2` і `simpson/4`. Відповідь містить `value`, аналітичний `reference`, абсолютну `error`, `time_s`/`wall_s` та `workers`. CPU розрахунок виконується окремими процесами. [Контракт і відтворення](docs/contracts/DPC-LR2.md).
 
 ## DPC ЛР1
 

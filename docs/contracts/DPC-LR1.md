@@ -40,4 +40,4 @@ python experiments/test_dpc_queue_full.py
 docker stop dpc-lr1-queue
 ```
 
-Контейнери з цими іменами потрібно видалити (`docker rm ...`) перед повтором. Порт 8000 має бути вільним. Опис результатів — `results/dpc-lr1.md`. Дослід queue: Windows + Docker Desktop, capacity 1, workers 1, 20 одночасних клієнтів, 5 с, fixture ticket check 500 мс. p95 вимірюється окремим клієнтом і охоплює повний HTTP round trip; метрика `/metrics` описує іншу вибірку (останні 2000 запитів усіх маршрутів).
+Контейнери з цими іменами потрібно видалити (`docker rm ...`) перед повтором. Порт 8000 має бути вільним. Дослід queue: Windows + Docker Desktop, capacity 1, workers 1, 20 одночасних клієнтів, 5 с, fixture ticket check 500 мс. p95 вимірюється окремим клієнтом і охоплює повний HTTP round trip; метрика `/metrics` описує іншу вибірку (останні 2000 запитів усіх маршрутів).

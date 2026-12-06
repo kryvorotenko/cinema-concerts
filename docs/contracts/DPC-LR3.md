@@ -25,4 +25,4 @@ docker compose exec -T api touch /faults/after_effect_before_ack
 $env:EXPECT_RETRY='1'; python experiments/test_dpc_ray.py
 ```
 
-Дочекатися `api.started` перед HTTP тестом. Результати конкретного запуску — `results/dpc-lr3.md`. О3.2 та Д3.x не обрані: `WORKERS` вже обмежує одночасні задачі, але `IN_FLIGHT_LIMIT` окремо ще не реалізовано. У разі аварії самого API in-memory queue ЛР1 не відновлюється, що не є гарантією О3.1.
+Дочекатися `api.started` перед HTTP тестом. Сценарій повтору: `experiments/test_dpc_ray_fault.py`. О3.2 та Д3.x не обрані: `WORKERS` вже обмежує одночасні задачі, але `IN_FLIGHT_LIMIT` окремо ще не реалізовано. У разі аварії самого API in-memory queue ЛР1 не відновлюється, що не є гарантією О3.1.

@@ -1,7 +1,6 @@
 # Web ЛР1: модель, контракт і перша операція
 
-Стан на 2026-11-25. Виконавець — учасник 1. Опис реалізованого й перевіреного; результати запусків —
-[results/web-lr1.md](../../results/web-lr1.md), маршрути — [web/openapi.yaml](../../web/openapi.yaml).
+Виконавець — учасник 1. Сценарії перевірки — в `experiments/`, маршрути — [web/openapi.yaml](../../web/openapi.yaml).
 
 ## Що зроблено (пункти методички)
 
@@ -13,9 +12,9 @@
 | О1.4 перша операція в одній транзакції | `POST /v1/holds`: `web/server/app/holds.py` | `experiments/test_web_lr1.py` |
 | О1.5 список із курсором (обрано) | `GET /v1/holds`, `web/server/app/formats.py` | `experiments/test_web_lr1.py` |
 | О1.6 X-Request-ID, JSON-журнал, `/health` (обрано) | каркас `middleware.py`, `service.py`; nginx і два екземпляри з Compose | `experiments/test_web_lr1.py`, див. обмеження в results |
-| О1.7 клієнт основного сценарію | `web/client/index.html`, `web/client/api.js` | вручну, див. results |
+| О1.7 клієнт основного сценарію | `web/client/index.html`, `web/client/api.js` | вручну, перевірити вручну |
 
-Д1.2 обрано: клієнт `web/client/api.js` написано JavaScript, сервер `web/server/app/` — Python. `node experiments/test_web_lr1_client.mjs` перевіряє клієнтський контракт списку сторінок, користувача й Problem Details; браузерний сценарій з живим API описано в `results/web-lr1.md`. Д1.3 обрано: `experiments/test_web_lr1.py` перетворює правило RFC 9457 про `application/problem+json` і поля `type`, `title`, `status` на перевірку `is_problem()` для реальних помилок 400/401/404/409/422; результат живого прогону — `results/web-lr1.md`. Д1.1, Д1.4–Д1.5 не обрано. Ідемпотентність, `If-Match`, `cancel`, `PATCH`, закриття продажу персоналом,
+Д1.2 обрано: клієнт `web/client/api.js` написано JavaScript, сервер `web/server/app/` — Python. `node experiments/test_web_lr1_client.mjs` перевіряє клієнтський контракт списку сторінок, користувача й Problem Details; браузерний сценарій слід повторити з живим API. Д1.3 обрано: `experiments/test_web_lr1.py` перетворює правило RFC 9457 про `application/problem+json` і поля `type`, `title`, `status` на перевірку `is_problem()` для реальних помилок 400/401/404/409/422; живий прогін слід повторити. Д1.1, Д1.4–Д1.5 не обрано. Ідемпотентність, `If-Match`, `cancel`, `PATCH`, закриття продажу персоналом,
 вхід з паролем — ЛР2–ЛР3, у цій ЛР їх немає.
 
 ## Сутності й власники
@@ -112,7 +111,7 @@ event_time`) не містить коду, тому DPC зможе переві�
 | Очікування | Джерело | Стан у Web |
 |---|---|---|
 | `GET /v1/tickets/{code}` → `ticket_id`, `performance_id`, `valid` | `DPC-LR1.md` | Є (ЛР1), перевірено наскрізно |
-| Скан без `ticket_code` (тіло з картки) | аудит `results/dpc-scope-audit-2026-11-23.md`, п. 2 | Web приймає `ticket_id` у тому ж маршруті; DPC має зробити `ticket_code` необов'язковим (рішення учасника 3) |
+| Скан без `ticket_code` (тіло з картки) | контракт DPC C01 | Web приймає `ticket_id` у тому ж маршруті; DPC має зробити `ticket_code` необов'язковим (рішення учасника 3) |
 | Web **спочатку резервує повернене конкретне місце** (`seats.id`) поза вільним продажем, потім `POST /internal/waitlist/reserves` у DPC із `WEB_RESERVE_TOKEN` та `{web_reserve_id, performance_id, seat_id}` | `DPC-LR6.md` | Web ЛР6 |
 | Читання `GET /internal/waitlist/assignments/{web_reserve_id}` (404 до призначення), випуск квитка **один раз за `assignment_id`** | `DPC-LR6.md` | Web ЛР4 + ЛР6 |
 | Скасування резерву, доказ вилучення місця з продажу | `DPC-LR6.md`: «потребують контракту учасника Web» | Не визначено; закласти в ЛР6 |
