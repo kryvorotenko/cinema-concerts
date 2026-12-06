@@ -1,15 +1,15 @@
 # Перевірки C01
 
-Усі команди виконуються **з кореня** після запуску сервісів за [README](../README.md). Фактичні виміри й обмеження — у [results](../results/README.md). Скрипти звертаються до справжніх Web/DPC API або запускають окремо позначений контрольний дослід; вони не замінюють предметну операцію симуляцією.
+Усі команди виконуються **з кореня** після запуску єдиного спільного Compose-проєкту за [README](../README.md). Фактичні виміри й обмеження — у [results](../results/README.md). Скрипти звертаються до справжніх Web/DPC API або запускають окремо позначений контрольний дослід; вони не замінюють предметну операцію симуляцією.
 
-| Пункти | Команда | Що перевіряє |
+| Загальна перевірка | Команда | Що перевіряє |
 |---|---|---|
-| Web ЛР1–3 | `python experiments/test_web_lr1.py`; `python experiments/test_web_lr2.py`; `python experiments/test_web_lr3.py` | HTTP-контракт, гонка за місця, сесії та доступ |
-| Web ЛР4–5 | `python experiments/test_web_lr4.py --help`; `python experiments/test_web_lr5.py --help` | асинхронна оплата, два gateway та replay; параметри стенда — у довідці скриптів |
-| Web ЛР6 | `python experiments/test_web_lr6.py` | конкретні місця; потрібен `DATABASE_URL` та залежності сервера |
-| DPC ЛР1–2 | `python experiments/test_dpc_lr1.py`; `python experiments/test_dpc_compute_api.py` | черга, ресурс та чисельний HTTP API |
-| DPC ЛР3–6 | `python experiments/test_dpc_ray.py`; `python experiments/test_dpc_lab4_reports.py`; `python experiments/test_dpc_lab5_e2e.py`; `python experiments/test_dpc_coordination.py` | Ray, batch, stream, fencing; відповідні профілі Compose мають працювати |
-| Спільний предметний сценарій | `python experiments/test_web_dpc_return_e2e.py` | Web квиток → повернення місця → DPC assignment → новий Web квиток |
-| Відповідність OpenAPI | `python experiments/check_openapi_runtime.py` | коди, media type і схеми реальних HTTP-відповідей; потрібні `pyyaml jsonschema httpx` |
+| Базова конфігурація | `python experiments/check_foundation.py` | спільний Compose, міграції, порти, топіки та схеми |
+| Інтеграційний сценарій | `python experiments/check_teacher_scenario.py` | Web-квиток → DPC admission, повторний запуск і сектор |
+| OpenAPI examples | `python experiments/check_openapi_examples.py` | усі приклади запитів та обов'язкові заголовки |
+| OpenAPI runtime | `python experiments/check_openapi_runtime.py` | коди, media type і схеми реальних HTTP-відповідей |
 
-Незахищені режими і fault-сценарії запускати на ізольованих тестових даних за командами відповідних `results/*.md`. `checks.yaml` містить заявлені пункти й сценарій для зовнішньої перевірки.
+Історичні лабораторні скрипти зберігаються як внутрішні докази й запускаються лише
+в межах цього ж кореневого Compose-проєкту за потреби захисту. Окремих Compose-
+проектів або окремого середовища для лабораторних немає. `checks.yaml` містить
+сценарій для зовнішньої перевірки.

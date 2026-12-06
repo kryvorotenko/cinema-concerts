@@ -9,18 +9,17 @@
 1. Клонуйте репозиторій або оновіть свою робочу гілку: `git pull`.
 2. З кореня проєкту скопіюйте `.env.example` до `.env`: `cp .env.example .env`
    або PowerShell `Copy-Item .env.example .env`. Не публікуйте `.env`.
-3. Запустіть Docker Desktop чи Docker Engine. Виконайте
-   `docker compose up -d --wait postgres broker`, потім
-   `docker compose run --rm migrate` і `docker compose run --rm broker-init`.
-4. Виконайте `python experiments/check_foundation.py`. Команда перевіряє
+3. Запустіть Docker Desktop чи Docker Engine. Виконайте єдину команду
+   спільного проєкту: `docker compose up -d --build`.
+4. Виконайте `python -m pip install -r requirements-checks.txt`, потім
+   `python experiments/check_foundation.py`. Команда перевіряє
    конфігурацію, шляхи й домовленості каркаса; це не перевірка лабораторних.
 5. Прочитайте [контракт Дня 1](contracts/README.md), а для своєї ЛР —
    [Web](knowledge/WEB.md) або [DPC](knowledge/DPC.md).
 
-Детальні команди для всього каркаса та профілів — у [кореневому README](../README.md).
-Web-клієнт і DPC-клієнт запускаються окремо, як там зазначено. Немає потреби
-запускати всі профілі одночасно. Для локальних експериментів використовуйте
-власну копію БД або ізольовані тестові дані.
+Повний запуск і проверки всего общего проекта описаны в [корневом README](../README.md).
+Клиенты являются частью общей системы и открываются через описанные в README
+порты; отдельные Compose-проекты для лабораторных не используются.
 
 ## Що сказати агенту
 

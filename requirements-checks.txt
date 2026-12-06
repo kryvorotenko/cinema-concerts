@@ -1,0 +1,4 @@
+httpx
+jsonschema
+PyYAML
+websockets

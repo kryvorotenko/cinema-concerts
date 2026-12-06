@@ -1,26 +1,10 @@
-> **Довідка з оригінального курсу.** Спільний C01 використовує [кореневий запуск](../../README.md) та [контракт команди](../../docs/contracts/README.md). Нижче можуть згадуватися автономні Compose, порти, бібліотечні приклади й міграції; вони не є налаштуваннями спільного проєкту.
+> **Довідка компонента.** Спільний C01 використовує тільки [кореневий запуск](../../README.md) та [контракт команди](../../docs/contracts/README.md). Окремі Compose-проєкти й окремі бази для лабораторних не використовуються.
 
 ## Web ЛР4
 
-Платіжні маршрути описані в [OpenAPI ЛР4](../openapi.payments.yaml). Для перевірки з кореня репозиторію підніміть окремий Compose-проєкт із власними даними. Тести створюють бронювання, тимчасово зупиняють publisher, активують контрольовані аварії й короткочасно вимикають симулятор.
+Платіжні маршрути описані в [OpenAPI ЛР4](../openapi.payments.yaml) і працюють у спільному Compose-проєкті. Тести створюють бронювання, тимчасово зупиняють publisher, активують контрольовані аварії й короткочасно вимикають симулятор.
 
-```powershell
-$env:POSTGRES_PORT = '25432'
-$env:KAFKA_HOST_PORT = '29094'
-$env:APP_A_PORT = '28001'
-$env:APP_B_PORT = '28002'
-$env:SIM_PORT = '28090'
-$env:APP_TAG = 'lab4-verify'
-$env:SIM_DELAY_MS = '2000'
-$env:SIM_REJECT_SHARE = '0'
-$env:SIM_ERROR_SHARE = '0'
-docker compose -p yulia-lab4-verify --profile async build app-a external-sim
-docker compose -p yulia-lab4-verify --profile async up -d --no-build app-a app-b publisher worker external-sim
-python experiments/test_web_lr4.py --project yulia-lab4-verify
-$env:SIM_REJECT_SHARE = '1'
-docker compose -p yulia-lab4-verify --profile async up -d --no-deps external-sim
-python experiments/test_web_lr4.py --project yulia-lab4-verify --reject PaymentsTest.test_business_decline
-```
+Проверки выполняются общими командами из корневого [README](../../README.md).
 
 ## Web ЛР5
 
@@ -28,7 +12,7 @@ python experiments/test_web_lr4.py --project yulia-lab4-verify --reject Payments
 
 Nginx передає `Upgrade` та `Connection` через HTTP/1.1 і має `proxy_read_timeout 60s`. Шлюзи в Compose надсилають WebSocket Ping кожні 10 с та чекають Pong до 10 с. Кожне з’єднання має чергу на 32 позиції. Шлюз завершує його з кодом `1013` після переповнення або якщо запис кадру триває понад 5 с.
 
-Для інтеграційного тесту потрібен Python із пакетом `websockets` та окремий Compose-проєкт із сервісами `nginx`, `publisher`, `worker`, `external-sim` і `SIM_REJECT_SHARE=0`, `SIM_ERROR_SHARE=0`. Запустіть `python experiments/test_web_lr5.py --project <назва> --api http://localhost:8080 --proxy ws://localhost:8080 --gateway-a ws://localhost:8091 --gateway-b ws://localhost:8092` з портами цього проєкту.
+Для WebSocket-перевірок потрібен пакет `websockets` (встановлюється через кореневий `requirements-checks.txt`); перевірки виконуються на спільному Compose-стеку.
 
 # Web API та фонові процеси C01
 
