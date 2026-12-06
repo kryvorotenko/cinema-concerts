@@ -4,6 +4,7 @@ Run against the shared Compose stack: python experiments/check_openapi_runtime.p
 Requires PyYAML, jsonschema and httpx on the host.
 """
 
+import os
 import uuid
 from pathlib import Path
 
@@ -62,9 +63,11 @@ def call(client, spec, method, template, path, **kwargs):
 
 def main():
     auth = {"Authorization": "Bearer dev-token"}
-    with httpx.Client(base_url="http://127.0.0.1:8080", timeout=30, trust_env=False) as alice, \
-         httpx.Client(base_url="http://127.0.0.1:8080", timeout=30, trust_env=False) as staff, \
-         httpx.Client(base_url="http://127.0.0.1:8000", timeout=30, trust_env=False) as dpc:
+    web_base = os.getenv("WEB_BASE", "http://127.0.0.1:8080")
+    dpc_base = os.getenv("DPC_BASE", "http://127.0.0.1:8000")
+    with httpx.Client(base_url=web_base, timeout=30, trust_env=False) as alice, \
+         httpx.Client(base_url=web_base, timeout=30, trust_env=False) as staff, \
+         httpx.Client(base_url=dpc_base, timeout=30, trust_env=False) as dpc:
         call(alice, "web", "POST", "/v1/auth/login", "/v1/auth/login",
              json={"login": "alice@example.invalid", "password": "alice-pass"})
         call(staff, "web", "POST", "/v1/auth/login", "/v1/auth/login",

@@ -20,7 +20,7 @@ dpc:
     prometheus: dpc-prometheus
     grafana: dpc-grafana
   resource:
-    path: /v1/sector/dpc-test-sector
+    path: /v1/sector/e2e-sector-jazz
     ok_field: invariant_ok
   compute:
     tolerance: 1.0e-6

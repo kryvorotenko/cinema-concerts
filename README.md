@@ -1,23 +1,17 @@
 # C01. Кінотеатри й концерти
 
 Спільний проєкт Web і DPC з однією PostgreSQL, Kafka та кореневим Docker Compose.
-Підсумки перевірки 12 лабораторних: [інтеграційний звіт](results/integration-2026-12-06.md). Відповідність реальних HTTP-відповідей контрактам: [перевірка OpenAPI](results/openapi-runtime-2026-12-06.md). Карта команд — [experiments/README.md](experiments/README.md).
+Підсумки перевірки 12 лабораторних: [інтеграційний звіт](results/integration-2026-12-06.md). Відповідність реальних HTTP-відповідей контрактам: [перевірка OpenAPI](results/openapi-runtime-2026-12-06.md). [Чистий старт, приклади запитів і два проходи](results/clean-start-2026-12-06.md). Карта команд — [experiments/README.md](experiments/README.md).
 
 ## Початок роботи
 
-Потрібні Docker із Compose v2.20+ та Python. Команди виконуються з кореня проєкту:
+Потрібні Docker із Compose v2.20+ та Python. Перший запуск із кореня проєкту (після `git pull` та одноразового `Copy-Item .env.example .env`):
 
 ```powershell
-git pull
-Copy-Item .env.example .env
-docker compose config --quiet
-docker compose up -d --wait postgres broker
-docker compose run --rm migrate
-docker compose run --rm broker-init
-python experiments/check_foundation.py
+docker compose up -d --build
 ```
 
-Запуск API: `docker compose up -d --build`. Web API: http://localhost:8080; DPC API: http://localhost:8000. PostgreSQL — `localhost:5432` (локальні база/користувач/пароль: `app`), Kafka — `localhost:9094`, Kafka UI — http://localhost:8085.
+Compose автоматично застосовує міграції та створює топіки; `python experiments/check_foundation.py` перевіряє основу після запуску. Web API: http://localhost:8080; DPC API: http://localhost:8000. PostgreSQL — `localhost:5432` (локальні база/користувач/пароль: `app`), Kafka — `localhost:9094`, Kafka UI — http://localhost:8085.
 
 Додаткові компоненти запускаються профілями `async`, `ray`, `spark`, `coordination`, `monitoring`, `extras`, наприклад `docker compose --profile spark up -d --build`. Для всіх профілів потрібен значний запас оперативної пам'яті. Зупинка без видалення даних: `docker compose --profile '*' down`.
 

@@ -363,10 +363,10 @@ paths:
               normal:
                 value:
                   scan_id: '{uuid}'
-                  ticket_id: dpc-test-ticket-30
-                  ticket_code: dpc-test-code-30
+                  ticket_id: tkt-demo-1
+                  ticket_code: TKT-DEMO-0001
                   gate: gate-a
-                  sector_id: dpc-test-sector
+                  sector_id: e2e-sector-jazz
                   event_time: '2040-10-12T17:00:00Z'
       responses:
         '202':
