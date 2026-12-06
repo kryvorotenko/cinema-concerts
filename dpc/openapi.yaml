@@ -155,6 +155,24 @@ components:
       - performance_id
       - buyer_id
       title: WaitlistInput
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - instance
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        instance:
+          type: string
+        detail:
+          type: string
 paths:
   /v1/waitlist:
     post:
@@ -175,8 +193,13 @@ paths:
               schema: {}
         '401':
           description: API token required
+          content: &id001
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '409':
           description: Duplicate waitlist entry
+          content: *id001
         '422':
           content:
             application/json:
@@ -197,6 +220,7 @@ paths:
               schema: {}
         '401':
           description: Bearer token missing or invalid
+          content: *id001
       operationId: get_v1_coordinator
       summary: GET /v1/coordinator
   /v1/history:
@@ -206,8 +230,20 @@ paths:
       responses:
         '200':
           description: Registration, assignment and rejected-write history
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
         '401':
           description: Bearer token missing or invalid
+          content: *id001
       operationId: get_v1_history
       summary: GET /v1/history
   /v1/compute:
@@ -235,12 +271,46 @@ paths:
       responses:
         '200':
           description: Numerical value, analytic reference, error, wall_s, time_s and worker count
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - value
+                - reference
+                - error
+                - wall_s
+                - time_s
+                - workers
+                - sum_mode
+                properties:
+                  value:
+                    type: number
+                  reference:
+                    type: number
+                  error:
+                    type: number
+                  wall_s:
+                    type: number
+                  time_s:
+                    type: number
+                  workers:
+                    type: integer
+                  sum_mode:
+                    type: string
+                    enum:
+                    - none
+                    - lock
+                    - local
         '400':
           description: Invalid interval or method/order pair
+          content: *id001
         '401':
           description: Bearer token required
+          content: *id001
         '503':
           description: Process pool unavailable
+          content: *id001
         '422':
           content:
             application/json:
@@ -306,14 +376,19 @@ paths:
               schema: {}
         '400':
           description: Invalid input
+          content: *id001
         '401':
           description: Bearer token missing or invalid
+          content: *id001
         '409':
           description: scan_id reused with different content
+          content: *id001
         '429':
           description: Queue full; Retry-After header set
+          content: *id001
         '503':
           description: Service draining
+          content: *id001
         '422':
           content:
             application/json:
@@ -340,8 +415,10 @@ paths:
               schema: {}
         '404':
           description: Scan not found
+          content: *id001
         '401':
           description: Bearer token missing or invalid
+          content: *id001
         '422':
           content:
             application/json:
@@ -369,8 +446,10 @@ paths:
               schema: {}
         '404':
           description: Sector not found
+          content: *id001
         '401':
           description: Bearer token missing or invalid
+          content: *id001
         '422':
           content:
             application/json:
@@ -386,12 +465,30 @@ paths:
       responses:
         '202':
           description: Spark report started; Location points to /v1/reports/main
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - state
+                - run
+                - result
+                properties:
+                  state:
+                    type: string
+                  run:
+                    type: string
+                  result:
+                    type: 'null'
         '401':
           description: API token required
+          content: *id001
         '409':
           description: Report already running
+          content: *id001
         '503':
           description: Spark runner unavailable
+          content: *id001
       operationId: post_v1_reports_main_refresh
       summary: POST /v1/reports/main/refresh
   /v1/reports/main:
@@ -409,6 +506,7 @@ paths:
                 title: Response Get Report V1 Reports Main Get
         '401':
           description: API token required
+          content: *id001
       operationId: get_v1_reports_main
       summary: GET /v1/reports/main
   /v1/reports/main/reference:
@@ -426,8 +524,10 @@ paths:
                 title: Response Get Reference V1 Reports Main Reference Get
         '401':
           description: API token required
+          content: *id001
         '404':
           description: Reference file not prepared
+          content: *id001
       operationId: get_v1_reports_main_reference
       summary: GET /v1/reports/main/reference
   /v1/panel:
@@ -445,6 +545,7 @@ paths:
                 title: Response Get Panel V1 Panel Get
         '401':
           description: API token required
+          content: *id001
       operationId: get_v1_panel
       summary: GET /v1/panel
   /v1/panel/batch:
@@ -462,18 +563,9 @@ paths:
                 title: Response Get Panel Batch V1 Panel Batch Get
         '401':
           description: API token required
+          content: *id001
       operationId: get_v1_panel_batch
       summary: GET /v1/panel/batch
-  /ready:
-    get:
-      operationId: get_ready
-      summary: Readiness
-      security: []
-      responses:
-        '200':
-          description: Ready
-        '503':
-          description: Not ready
   /metrics/prom:
     get:
       operationId: get_prometheus_metrics
@@ -482,6 +574,10 @@ paths:
       responses:
         '200':
           description: Prometheus text metrics
+          content:
+            text/plain:
+              schema:
+                type: string
   /v1/reports/main/published:
     get:
       operationId: get_published_report
@@ -491,7 +587,24 @@ paths:
       responses:
         '200':
           description: Published report
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - state
+                - run
+                - result
+                properties:
+                  state:
+                    type: string
+                  run:
+                    type: string
+                  result:
+                    type: object
         '401':
           description: API token required
+          content: *id001
         '404':
           description: No published report
+          content: *id001

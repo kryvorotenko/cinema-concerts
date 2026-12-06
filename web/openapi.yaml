@@ -587,6 +587,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/ForbiddenOrForeignOrigin"}
         "404": {$ref: "#/components/responses/NotFound"}
+  /v1/staff/waitlist/reserves/{reserve_id}/fulfill:
     post:
       tags: [waitlist]
       operationId: fulfillReturnedSeatReserve
