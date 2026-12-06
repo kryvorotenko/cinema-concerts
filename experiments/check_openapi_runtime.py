@@ -116,8 +116,8 @@ def main():
                      "/v1/history", "/v1/reports/main", "/v1/reports/main/reference",
                      "/v1/reports/main/published", "/v1/panel", "/v1/panel/batch"):
             call(dpc, "dpc", "GET", path, path, headers=auth if path.startswith("/v1/") else None,
-                 expected=(200, 404) if path == "/v1/reports/main/published" else 200)
-        call(dpc, "dpc", "GET", "/v1/sector/{sector_id}", "/v1/sector/dpc-test-sector", headers=auth)
+                 expected=(200, 404) if path in ("/v1/reports/main/published", "/v1/reports/main/reference", "/v1/panel/batch") else 200)
+        call(dpc, "dpc", "GET", "/v1/sector/{sector_id}", "/v1/sector/e2e-sector-jazz", headers=auth)
         call(dpc, "dpc", "GET", "/v1/scans/{scan_id}", "/v1/scans/no-such-scan", headers=auth, expected=404)
         call(dpc, "dpc", "GET", "/v1/coordinator", "/v1/coordinator", expected=401)
         call(dpc, "dpc", "POST", "/v1/compute", "/v1/compute", headers=auth,

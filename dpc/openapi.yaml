@@ -507,6 +507,12 @@ paths:
         '401':
           description: API token required
           content: *id001
+        '502':
+          description: Spark runner returned an invalid response
+          content: *id001
+        '503':
+          description: Spark runner unavailable
+          content: *id001
       operationId: get_v1_reports_main
       summary: GET /v1/reports/main
   /v1/reports/main/reference:
@@ -563,6 +569,9 @@ paths:
                 title: Response Get Panel Batch V1 Panel Batch Get
         '401':
           description: API token required
+          content: *id001
+        '404':
+          description: Batch input file has not been prepared
           content: *id001
       operationId: get_v1_panel_batch
       summary: GET /v1/panel/batch
