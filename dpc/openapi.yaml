@@ -371,6 +371,12 @@ paths:
       responses:
         '202':
           description: Accepted into bounded queue
+          headers:
+            Location:
+              description: Path to the accepted scan state
+              schema:
+                type: string
+              example: /v1/scans/scan-c01-0001
           content:
             application/json:
               schema: {}

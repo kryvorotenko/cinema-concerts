@@ -80,6 +80,7 @@ dpc:
     keys: [performance_id, gate]
     tolerance: 1.0e-9
   panel:
+    prepare: python experiments/prepare_dpc_panel.py
     field: windows
     keys: [gate, window_start]
   coordinators:

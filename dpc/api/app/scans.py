@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import httpx
 import ray
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
@@ -234,7 +234,7 @@ async def accept_ray_result(payload: AdmissionResult):
 
 
 @router.post("/scans", status_code=202)
-async def submit_scan(payload: ScanInput):
+async def submit_scan(payload: ScanInput, response: Response):
     if not runtime.accepting:
         raise Problem(503, "stopping", "Service is stopping", headers={"Retry-After": "1"})
     if payload.event_time.tzinfo is None:
@@ -256,6 +256,7 @@ async def submit_scan(payload: ScanInput):
                         }.items())
                         if not same:
                             raise Problem(409, "scan-id-conflict", "scan_id already has different content")
+                        response.headers["Location"] = f"/v1/scans/{payload.scan_id}"
                         return {"scan_id": payload.scan_id, "state": existing["state"]}
                     inserted = await (await conn.execute(
                         "INSERT INTO scans(id,ticket_id,ticket_code,gate,sector_id,event_time,state) VALUES (%s,%s,%s,%s,%s,%s,'queued') ON CONFLICT (id) DO NOTHING RETURNING id",
@@ -268,6 +269,7 @@ async def submit_scan(payload: ScanInput):
     except asyncio.QueueFull:
         runtime.refused += 1
         raise Problem(429, "queue-full", "Scan queue is full", headers={"Retry-After": "1"}) from None
+    response.headers["Location"] = f"/v1/scans/{payload.scan_id}"
     return {"scan_id": payload.scan_id, "state": "queued"}
 
 

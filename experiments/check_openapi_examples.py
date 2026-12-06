@@ -67,8 +67,12 @@ def main():
         scan_example = dpc_spec["paths"]["/v1/scans"]["post"]["requestBody"]["content"]["application/json"]["examples"]["normal"]["value"].copy()
         scan_example["scan_id"] = str(uuid.uuid4())
         response = dpc.post("/v1/scans", json=scan_example, headers={"Authorization": "Bearer dev-token"})
-        check(response, 202)
-        print("PASS scan normal", response.status_code)
+        check(response, 202, "location")
+        assert response.headers["location"] == f"/v1/scans/{scan_example['scan_id']}"
+        replay = dpc.post("/v1/scans", json=scan_example, headers={"Authorization": "Bearer dev-token"})
+        check(replay, 202, "location")
+        assert replay.headers["location"] == response.headers["location"]
+        print("PASS scan normal and replay", response.status_code, "Location")
 
 
 if __name__ == "__main__":
