@@ -1,4 +1,4 @@
-# Integrated Web and DPC checks; listed items require an actual passing run.
+# Спільна конфігурація перевірки Web і DPC; у items лише обрані пункти поза ядром.
 web:
   openapi: web/openapi.yaml
   base: http://localhost:8080
@@ -7,6 +7,33 @@ web:
       login: alice@example.invalid
       password: alice-pass
   items: [О1.5, О1.6, О2.3, О2.4, О3.3, О3.4, О6.1, О6.3]
+  roles:
+    staff-action: {method: POST, path: /v1/categories/cat-film-std/close-sales}
+  role_names:
+    user: user
+    staff: staff
+  instances:
+    app-a: http://localhost:8001
+    app-b: http://localhost:8002
+  gateways:
+    - ws://localhost:8091
+    - ws://localhost:8092
+  services:
+    nginx: nginx
+    app-a: app-a
+    app-b: app-b
+    postgres: postgres
+    publisher: publisher
+    worker: worker
+    gateway-a: gateway-a
+    gateway-b: gateway-b
+  log_fields:
+    time: time
+    instance: instance
+    route: route
+    status: status
+    duration: duration_ms
+  simulator_down: http://localhost:8090/admin/unavailable?seconds=30
 
 dpc:
   openapi: dpc/openapi.yaml
@@ -27,6 +54,8 @@ dpc:
     - Д5.2 # Власний стан сесій з event-time timeout
   services:
     api: api
+    ray-head: ray-head
+    ray-worker: ray-worker
     postgres: postgres
     migrate: migrate
     spark-worker-1: spark-worker-1
@@ -47,7 +76,7 @@ dpc:
       values: [none, lock, local]
   reports:
     wait_field: state
-    field: rows
+    field: result.rows
     keys: [performance_id, gate]
     tolerance: 1.0e-9
   panel:
@@ -58,8 +87,8 @@ dpc:
     coordinator-b: coordinator-b
   lease_ttl_s: 5
 
-# The seeded Alice booking owns tkt-demo-1. DPC checks that Web-issued ticket;
-# retrying the same scan ID is safe because the request body is identical.
+# Початкова бронь Аліси має квиток tkt-demo-1. DPC перевіряє квиток Web;
+# повтор scan_id безпечний, бо тіло запиту не змінюється.
 scenario:
   - name: web-ticket-booking
     part: web
