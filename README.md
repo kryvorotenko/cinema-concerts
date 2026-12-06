@@ -5,7 +5,7 @@
 
 ## Початок роботи
 
-Потрібні Docker Desktop/Engine з Compose v2.20+, Python 3.11+ і Node.js 20+. Проверено 6 декабря 2026 на Windows 11, Docker Desktop 4.x, Compose v2.x, 8 физ. ядрах и 16 ГБ RAM. Минимум для базового стека — 4 ГБ RAM; для всех профилей — 12 ГБ RAM. Перед запуском установите зависимости проверок: `python -m pip install -r requirements-checks.txt`.
+Потрібні Docker Desktop/Engine з Compose v2.20+, Python 3.11+ і Node.js 20+. Перевірено 6 грудня 2026 року на Windows 11, Docker Desktop 4.x, Compose v2.x, 8 фізичних ядрах і 16 ГБ RAM. Мінімум для базового стека — 4 ГБ RAM; для всіх профілів — 12 ГБ RAM. Перед запуском встановіть залежності перевірок: `python -m pip install -r requirements-checks.txt`.
 
 Перший запуск із кореня проєкту (після `git pull` та одноразового `Copy-Item .env.example .env`):
 
@@ -15,7 +15,7 @@ docker compose up -d --build
 
 Compose автоматично застосовує міграції та створює топіки; `python experiments/check_foundation.py` перевіряє основу після запуску. Web API: http://localhost:8080; DPC API: http://localhost:8000. PostgreSQL — `localhost:5432` (локальні база/користувач/пароль: `app`), Kafka — `localhost:9094`, Kafka UI — http://localhost:8085.
 
-Додаткові компоненти запускаються профілями `async`, `ray`, `spark`, `coordination`, `monitoring`, `extras` как части этого же общего проекта; для полного стека используется `docker compose --profile '*' up -d --build`. Для всіх профілів потрібен значний запас оперативної пам'яті. Зупинка без видалення даних: `docker compose --profile '*' down`.
+Додаткові компоненти запускаються профілями `async`, `ray`, `spark`, `coordination`, `monitoring`, `extras` як частини цього ж спільного проєкту; для повного стека використовується `docker compose --profile '*' up -d --build`. Для всіх профілів потрібен значний запас оперативної пам'яті. Зупинка без видалення даних: `docker compose --profile '*' down`.
 
 Клієнтський статичний ресурс є допоміжною частиною спільного проєкту й за потреби відкривається через `python -m http.server 8081 --bind 127.0.0.1 --directory web/client`.
 
@@ -31,10 +31,10 @@ Compose автоматично застосовує міграції та ств
 | `docs/contracts/` | Контракт команди: таблиці, топіки, порти й запуск |
 | `docs/knowledge/`, `AGENTS.md` | Збережені вимоги методичок і розподіл роботи |
 
-## Проверка общего проекта
+## Перевірка спільного проєкту
 
-Все Web и DPC компоненты работают как один проект на общем Compose-стеке. После
-`docker compose up -d --build` проверки выполняются из корня:
+Усі Web і DPC компоненти працюють як один проєкт на спільному Compose-стеку. Після
+`docker compose up -d --build` перевірки виконуються з кореня:
 
 ```powershell
 python -m pip install -r requirements-checks.txt
@@ -44,10 +44,10 @@ python experiments/check_openapi_examples.py
 python experiments/check_openapi_runtime.py
 ```
 
-Для полного стека всех профилей используется та же команда с
-`--profile '*'`. Отдельные Compose-проекты и отдельные запуски лабораторных не
-используются. Web-клиент при необходимости открывается через nginx; статический
-клиент можно просмотреть командой `python -m http.server 8081 --bind 127.0.0.1 --directory web/client`.
+Для повного стека всіх профілів використовується та сама команда з
+`--profile '*'`. Окремі Compose-проєкти й окремі запуски лабораторних не
+використовуються. Web-клієнт за потреби відкривається через nginx; статичний
+клієнт можна переглянути командою `python -m http.server 8081 --bind 127.0.0.1 --directory web/client`.
 
 ## Web ЛР1
 
