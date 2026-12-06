@@ -1,29 +1,7 @@
-> **Довідка з оригінального курсу.** Спільний C01 використовує [кореневий запуск](../../README.md) та [контракт команди](../../docs/contracts/README.md). Нижче можуть згадуватися автономні Compose, порти, бібліотечні приклади й міграції; вони не є налаштуваннями спільного проєкту.
+# DPC API
 
-# Каркас сервісу `api` (приклад на Python 3.14, FastAPI)
+Робочий FastAPI-сервіс спільного проєкту C01. Запускається з кореня командою `docker compose up -d --build api`; залежності PostgreSQL і міграції — за [кореневим README](../../README.md).
 
-Той самий образ запускає `api`, `ray-head`, `ray-worker` і `ray-worker-extra`. Версії Python і
-Ray у клієнті й кластері мають збігатися, а виконавці – імпортувати код ваших задач. Каркас містить налаштування, службові маршрути й допоміжні модулі. Місця для пунктів позначено `TODO (Ox.y)` у `app/main.py`.
+`app/scans.py` приймає сканування у bounded queue, `app/compute.py` виконує чисельний розрахунок у процесах, `app/reports.py` і `app/panel.py` надають результати Spark, `app/coordination.py` захищає призначення повернених місць поколінням координатора. Спільні модулі `db.py`, `auth.py`, `metrics.py`, `faults.py` відповідають за БД, токен, метрики та керовані відмови.
 
-| Модуль | Що дає |
-|---|---|
-| `config.py` | налаштування й режими дослідів зі змінних середовища |
-| `db.py` | пул з'єднань PostgreSQL |
-| `auth.py` | токен API (`Authorization: Bearer`) для маршрутів `/v1` |
-| `service.py`, `metrics.py` | `/health`, `/metrics` (JSON), `/metrics/prom` (для Prometheus). `metrics.gauge("queue_length", ...)` додає ваше значення |
-| `middleware.py`, `jsonlog.py`, `problems.py` | `X-Request-ID`, журнал JSON, Problem Details |
-| `faults.py` | `fault("after_effect_before_ack")` – керована відмова |
-
-В образі є `py-spy` (О2.3), запуск – `docker compose exec api py-spy top --pid 1`.
-Сервіс `api` можна написати іншою мовою.
-
-Запуск без контейнера виконується з цього каталогу. Інфраструктура з `compose.yaml` при цьому
-має працювати.
-
-```sh
-uv sync
-DATABASE_URL=postgresql://app:app@localhost:5432/app uv run uvicorn app.main:app --reload
-```
-
-На Windows цей спосіб не підключається до бази, бо асинхронний драйвер psycopg не працює зі
-стандартним циклом подій Windows. Запускайте `api` у Docker (`docker compose up -d api`) або у WSL.
+Контракт: [DPC OpenAPI](../openapi.yaml). Команди перевірки й фактичні результати: [кореневий README](../../README.md) і [results](../../results/README.md).

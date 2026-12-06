@@ -13,11 +13,10 @@ the same key goes to the same partition. Success means the broker acknowledged e
 
 Run from the project root (uv installs the dependency):
 
-    uv run tools/jsonl_to_kafka.py events.jsonl gate-events --key gate_id --pace-ms 5
-    uv run tools/jsonl_to_kafka.py events.jsonl gate-events --key gate_id --bootstrap localhost:9095
+    uv run dpc/tools/jsonl_to_kafka.py events.jsonl ticket-telemetry --key gate --pace-ms 5
+    uv run dpc/tools/jsonl_to_kafka.py events.jsonl ticket-telemetry --key gate --bootstrap localhost:9094
 
-From the host, Kafka must advertise an external listener (port 9095 in the compose
-template); otherwise run the tool inside the Compose network. Exit code 1 if any event was
+From the host, Kafka must advertise an external listener (port 9094 in the root Compose); otherwise run the tool inside the Compose network. Exit code 1 if any event was
 not acknowledged.
 """
 
@@ -98,7 +97,7 @@ def main() -> int:
     parser.add_argument("file", type=Path)
     parser.add_argument("topic")
     parser.add_argument("--key", required=True, help="field of the event used as the message key")
-    parser.add_argument("--bootstrap", default="localhost:9095")
+    parser.add_argument("--bootstrap", default="localhost:9094")
     parser.add_argument("--pace-ms", type=float, default=0, help="pause between messages")
     parser.add_argument("--timeout", type=float, default=30, help="seconds to wait for a full queue and for delivery")
     args = parser.parse_args()

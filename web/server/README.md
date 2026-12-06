@@ -30,16 +30,15 @@ Nginx передає `Upgrade` та `Connection` через HTTP/1.1 і має `
 
 Для інтеграційного тесту потрібен Python із пакетом `websockets` та окремий Compose-проєкт із сервісами `nginx`, `publisher`, `worker`, `external-sim` і `SIM_REJECT_SHARE=0`, `SIM_ERROR_SHARE=0`. Запустіть `python experiments/test_web_lr5.py --project <назва> --api http://localhost:8080 --proxy ws://localhost:8080 --gateway-a ws://localhost:8091 --gateway-b ws://localhost:8092` з портами цього проєкту.
 
-# Каркас сервера (приклад на Python 3.14, FastAPI)
+# Web API та фонові процеси C01
 
-Один образ запускає всі процеси, а який саме – задає `command` у `compose.yaml`. Каркас містить налаштування, службові маршрути й допоміжні модулі. Місця для пунктів позначено `TODO (Ox.y)`. Каркас можна доповнювати або замінити
-реалізацією іншою мовою ([контракт середовища](../docs/ENVIRONMENT.md#інша-мова)).
+Один образ запускає API, шлюзи, publisher і worker; процес задає кореневий `docker-compose.yml`. Актуальні команди запуску — у [кореневому README](../../README.md).
 
 | Модуль | Що дає |
 |---|---|
-| `main.py` | процес API (`app-a`, `app-b`, `app-canary`) і перелік місць для пунктів |
+| `main.py` | процес API (`app-a`, `app-b`, `app-canary`) і предметні маршрути C01 |
 | `gateway.py` | процес шлюзу: `/v1/ws`, читання `notifications` у групі `GROUP_ID` |
-| `publisher.py`, `worker.py`, `router.py` | заглушки фонових процесів |
+| `publisher.py`, `worker.py`, `router.py` | робочі фонові процеси |
 | `config.py` | налаштування й режими дослідів зі змінних середовища |
 | `db.py`, `cache.py`, `broker.py` | PostgreSQL, Redis, Kafka (`acks=all`, підтвердження після оброблення) |
 | `middleware.py`, `jsonlog.py`, `metrics.py`, `telemetry.py` | `X-Request-ID`, журнал JSON, `/metrics`, траси OpenTelemetry |
@@ -47,8 +46,7 @@ Nginx передає `Upgrade` та `Connection` через HTTP/1.1 і має `
 | `service.py`, `lifecycle.py` | `/health`, `/ready` і прапорець завершення |
 | `faults.py` | `fault("<місце>")` – керована відмова |
 
-Запуск без контейнера виконується з цього каталогу. Інфраструктура з `compose.yaml` при цьому
-має працювати.
+Локальний запуск без контейнера потребує інфраструктури з кореневого `docker-compose.yml`.
 
 ```sh
 uv sync

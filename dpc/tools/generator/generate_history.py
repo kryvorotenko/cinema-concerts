@@ -8,9 +8,8 @@
 
 Run from the project root (uv installs pyarrow):
 
-    uv run tools/generator/generate_history.py tools/generator/spec.example.json --out data \\
-        --extend tools/generator/columns.example.py
-    uv run tools/generator/generate_history.py my-spec.json --out data --rows 20000000 --jobs 8
+    uv run dpc/tools/generator/generate_history.py dpc/tools/generator/spec.c01.json --out data
+    uv run dpc/tools/generator/generate_history.py dpc/tools/generator/spec.c01.large.json --out data --rows 100000
 
 Column kinds are listed in columns.py and in the README of the course kit.
 """
