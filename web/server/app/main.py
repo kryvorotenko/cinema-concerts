@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import (
     auth, cache, catalog, config, db, gateway_registry, holds, idempotency,
     lifecycle, metrics, middleware, notification_feed, payments, problems,
-    seats, service, sessions, telemetry, tickets, ws_tickets,
+    seats, service, sessions, telemetry, tickets, waitlist_returns, ws_tickets,
 )
 from .csrf import CsrfGuard
 from .jsonlog import log
@@ -60,6 +60,7 @@ app.include_router(catalog.router)
 app.include_router(seats.router)
 app.include_router(holds.router)
 app.include_router(tickets.router)
+app.include_router(waitlist_returns.router)
 app.include_router(payments.router)
 app.include_router(notification_feed.router)
 app.include_router(gateway_registry.router)

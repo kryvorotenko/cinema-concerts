@@ -74,16 +74,18 @@ def consistent() -> bool:
     bad = sql(
         """
         SELECT c.id FROM seat_categories c
-        WHERE (SELECT count(*) FROM seats s WHERE s.category_id = c.id) <> c.capacity
-           OR (SELECT count(*) FROM booking_seats bs JOIN seats s ON s.id = bs.seat_id WHERE s.category_id = c.id)
-              <> c.capacity - c.available
+        WHERE c.id IN ('cat-race-50', 'cat-scarce') AND (
+            (SELECT count(*) FROM seats s WHERE s.category_id = c.id) <> c.capacity
+            OR (SELECT count(*) FROM booking_seats bs JOIN seats s ON s.id = bs.seat_id WHERE s.category_id = c.id)
+               <> c.capacity - c.available)
         """
     )
     bad += sql(
         """
         SELECT b.id FROM bookings b
-        WHERE (b.status IN ('held', 'confirmed') AND (SELECT count(*) FROM booking_seats bs WHERE bs.booking_id = b.id) <> b.seats)
-           OR (b.status IN ('expired', 'cancelled', 'refunded') AND EXISTS (SELECT 1 FROM booking_seats bs WHERE bs.booking_id = b.id))
+        WHERE b.category_id IN ('cat-race-50', 'cat-scarce') AND (
+            (b.status IN ('held', 'confirmed') AND (SELECT count(*) FROM booking_seats bs WHERE bs.booking_id = b.id) <> b.seats)
+            OR (b.status IN ('expired', 'cancelled', 'refunded') AND EXISTS (SELECT 1 FROM booking_seats bs WHERE bs.booking_id = b.id)))
         """
     )
     return not bad

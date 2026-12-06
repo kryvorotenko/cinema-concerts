@@ -59,6 +59,12 @@ async def receive_web_reserve(payload: ReserveInput):
                 (payload.web_reserve_id, payload.performance_id, payload.seat_id),
             )).fetchone()
             if row is None:
+                previous = await (await conn.execute(
+                    "SELECT performance_id,seat_id,status FROM returned_reserves WHERE web_reserve_id=%s",
+                    (payload.web_reserve_id,),
+                )).fetchone()
+                if previous and previous["performance_id"] == payload.performance_id and previous["seat_id"] == payload.seat_id:
+                    return {"web_reserve_id": payload.web_reserve_id, "status": previous["status"], "replayed": True}
                 raise Problem(409, "reserve-conflict", "Web reserve already exists")
     return {"web_reserve_id": payload.web_reserve_id, "status": "ready"}
 

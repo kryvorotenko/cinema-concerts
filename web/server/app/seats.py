@@ -27,6 +27,7 @@ async def assign_automatically(conn: AsyncConnection, booking_id: str, category_
             FROM seats s
             WHERE s.category_id = %(category)s
               AND NOT EXISTS (SELECT 1 FROM booking_seats bs WHERE bs.seat_id = s.id)
+              AND NOT EXISTS (SELECT 1 FROM web_returned_seat_reserves r WHERE r.seat_id = s.id AND r.status = 'reserved')
         ), run AS (
             SELECT row_label, island FROM free
             GROUP BY row_label, island HAVING count(*) >= %(count)s
@@ -63,6 +64,7 @@ async def assign_chosen(conn: AsyncConnection, booking_id: str, category_id: str
         INSERT INTO booking_seats (seat_id, booking_id)
         SELECT s.id, %s FROM seats s
         WHERE s.id = ANY(%s) AND NOT EXISTS (SELECT 1 FROM booking_seats bs WHERE bs.seat_id = s.id)
+          AND NOT EXISTS (SELECT 1 FROM web_returned_seat_reserves r WHERE r.seat_id = s.id AND r.status = 'reserved')
         RETURNING seat_id
         """,
         (booking_id, seat_ids),
@@ -108,8 +110,10 @@ async def list_seats(category_id: str) -> dict[str, Any]:
             raise Problem(404, "not-found", "Category not found")
         cur = await conn.execute(
             """
-            SELECT s.id, s.row_label, s.seat_number, bs.seat_id IS NULL AS free
+            SELECT s.id, s.row_label, s.seat_number,
+                   (bs.seat_id IS NULL AND r.seat_id IS NULL) AS free
             FROM seats s LEFT JOIN booking_seats bs ON bs.seat_id = s.id
+            LEFT JOIN web_returned_seat_reserves r ON r.seat_id = s.id AND r.status = 'reserved'
             WHERE s.category_id = %s
             ORDER BY s.row_label, s.seat_number
             """,

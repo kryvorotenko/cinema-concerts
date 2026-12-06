@@ -74,6 +74,8 @@ _CHECKS = [
         """
         SELECT c.id FROM seat_categories c
         WHERE (SELECT count(*) FROM booking_seats bs JOIN seats s ON s.id = bs.seat_id WHERE s.category_id = c.id)
+            + (SELECT count(*) FROM web_returned_seat_reserves r
+               WHERE r.category_id = c.id AND r.status = 'reserved')
               <> c.capacity - c.available
         """,
     ),

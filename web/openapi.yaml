@@ -36,6 +36,8 @@ tags:
     description: Утримання місць (у БД — таблиця bookings)
   - name: tickets
     description: Перевірка квитка сервісом DPC
+  - name: waitlist
+    description: Повернення місця та випуск квитка за призначенням DPC (staff)
 
 paths:
   /v1/auth/login:
@@ -367,8 +369,6 @@ paths:
             examples:
               normal:
                 value: {holder_name: Олена Мельник}
-              forbidden:
-                value: {holder_name: Олена Мельник, user_id: usr-bob, status: confirmed, version: 99}
       responses:
         "200":
           description: Ім'я змінено, `version` збільшено
@@ -543,6 +543,78 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /v1/staff/tickets/{ticket_id}/return:
+    post:
+      tags: [waitlist]
+      operationId: returnTicketToWaitlist
+      summary: Повернути квиток і зарезервувати місце для черги
+      parameters:
+        - name: ticket_id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "202":
+          description: Web reserve збережено і передано DPC; повтор безпечний
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [web_reserve_id, status, dpc_status]
+                properties:
+                  web_reserve_id: {type: string}
+                  status: {type: string, enum: [reserved, issued]}
+                  dpc_status: {type: string, enum: [ready, assigned]}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/ForbiddenOrForeignOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {description: Квиток не підлягає поверненню}
+        "503": {description: "Web reserve збережено, синхронізацію DPC треба повторити"}
+
+  /v1/staff/waitlist/reserves/{reserve_id}:
+    get:
+      tags: [waitlist]
+      operationId: getReturnedSeatReserve
+      summary: Стан поверненого місця
+      parameters:
+        - name: reserve_id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200": {description: Стан резерва або вже випущений квиток}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/ForbiddenOrForeignOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      tags: [waitlist]
+      operationId: fulfillReturnedSeatReserve
+      summary: Одноразово випустити квиток за DPC assignment
+      parameters:
+        - name: reserve_id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: Повтор повертає ті самі ідентифікатори
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [web_reserve_id, assignment_id, booking_id, ticket_id, status]
+                properties:
+                  web_reserve_id: {type: string}
+                  assignment_id: {type: string}
+                  booking_id: {type: string}
+                  ticket_id: {type: string}
+                  status: {type: string, enum: [issued]}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/ForbiddenOrForeignOrigin"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {description: Assignment ще не готовий або не відповідає резерву}
+        "503": {description: DPC недоступний}
 
 components:
   securitySchemes:

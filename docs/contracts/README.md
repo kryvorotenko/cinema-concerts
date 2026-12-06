@@ -124,6 +124,10 @@ replication factor 1. Для керованого досліду О5.3 до пе
 коректне завершення процесу за SIGTERM: [WEB-LR6.md](WEB-LR6.md). Міграція `023_web_seats.sql` лише додає таблицю
 `booking_seats`, тригер і таблицю `feature_flags`; наповнення місцями — `python -m app.seats_admin backfill`.
 
+## Повернуте місце Web → черга DPC
+
+Staff API Web повертає квиток, утримує його конкретне місце від продажу та передає резерв DPC. Після fenced призначення Web одноразово випускає новий квиток покупцеві. Маршрути, гарантії повтору й міграції `033`–`035` описані в [DPC-LR6.md](DPC-LR6.md). Живий тест: `python experiments/test_web_dpc_return_e2e.py`.
+
 ## Порти й спільні конфіги
 
 Повний виконуваний список — `docker-compose.yml`; всі його змінні — `.env.example`.
