@@ -1,6 +1,7 @@
 """Reproducible full-queue/health probe: API with WORKERS=1 QUEUE_CAPACITY=1."""
 import asyncio
 import json
+import os
 import statistics
 import time
 import uuid
@@ -9,8 +10,18 @@ import httpx
 
 
 async def main():
-    async with (httpx.AsyncClient(base_url="http://localhost:8000", headers={"Authorization": "Bearer dev-token"}, timeout=10) as client,
-                httpx.AsyncClient(base_url="http://localhost:8000", timeout=10) as health_client):
+    base = os.getenv("DPC_BASE", "http://localhost:8000")
+    clients = int(os.getenv("DPC_LOAD_CLIENTS", "20"))
+    for _ in range(60):
+        try:
+            if httpx.get(base + "/health", timeout=2, trust_env=False).status_code == 200:
+                break
+        except httpx.RequestError:
+            pass
+        await asyncio.sleep(0.5)
+    else:
+        raise RuntimeError("DPC API did not become healthy before the load test")
+    async with httpx.AsyncClient(base_url=base, headers={"Authorization": "Bearer dev-token"}, timeout=10, trust_env=False) as client:
         prefix = str(uuid.uuid4())
         async def send(i, batch):
             return await client.post("/v1/scans", json={
@@ -21,25 +32,26 @@ async def main():
         responses = []
         deadline = time.monotonic() + 5
         async def health_probe():
-            while time.monotonic() < deadline:
-                t = time.monotonic()
-                r = await health_client.get("/health")
-                assert r.status_code == 200
-                health_ms.append((time.monotonic() - t) * 1000)
-                await asyncio.sleep(0.03)
+            async with httpx.AsyncClient(base_url=base, timeout=10, trust_env=False) as health_client:
+                while time.monotonic() < deadline:
+                    t = time.monotonic()
+                    r = await health_client.get("/health")
+                    assert r.status_code == 200
+                    health_ms.append((time.monotonic() - t) * 1000)
+                    await asyncio.sleep(0.03)
         async def load():
             batch = 0
             while time.monotonic() < deadline:
-                responses.extend(await asyncio.gather(*(send(i, batch) for i in range(10, 30))))
+                responses.extend(await asyncio.gather(*(send(i, batch) for i in range(10, 10 + clients))))
                 batch += 1
                 await asyncio.sleep(0.05)
-        await asyncio.gather(health_probe(), load())
+        await asyncio.gather(asyncio.to_thread(lambda: asyncio.run(health_probe())), load())
         accepted = sum(r.status_code == 202 for r in responses)
         refused = [r for r in responses if r.status_code == 429]
         assert refused and accepted, (accepted, len(refused))
         assert all(r.headers.get("Retry-After") == "1" for r in refused)
         p95 = statistics.quantiles(health_ms, n=100, method="inclusive")[94]
-        result = {"duration_s": 5, "capacity": 1, "workers": 1, "concurrent_clients": 20,
+        result = {"duration_s": 5, "capacity": 1, "workers": 1, "concurrent_clients": clients,
                   "accepted": accepted, "refused_429": len(refused), "health_samples": len(health_ms),
                   "health_p95_ms": round(p95, 2)}
         print(json.dumps(result))

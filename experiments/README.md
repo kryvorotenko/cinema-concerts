@@ -10,6 +10,7 @@
 | OpenAPI runtime | `python experiments/check_openapi_runtime.py` | коди, media type і схеми реальних HTTP-відповідей |
 | Дані панелі DPC ЛР5 | `python experiments/prepare_dpc_panel.py` | готує однаковий JSONL для batch API та Kafka, очікує фіналізації вікон Spark |
 | Дані звіту DPC ЛР4 | `python experiments/prepare_dpc_report.py` | генерує Parquet та незалежний еталон у спільному томі |
+| DPC ЛР1 під навантаженням | `python experiments/test_dpc_queue_full.py` | окремий потік клієнта вимірює `/health`; API має `WORKERS=1`, `QUEUE_CAPACITY=1`, можна задати `DPC_BASE` і `DPC_LOAD_CLIENTS` |
 
 Історичні лабораторні скрипти зберігаються як внутрішні докази й запускаються лише
 в межах цього ж кореневого Compose-проєкту за потреби захисту. Окремих Compose-
@@ -20,3 +21,5 @@
 На чистому томі `python experiments/prepare_dpc_panel.py` створює вхідний файл, публікує події
 в `ticket-telemetry` та звіряє два контрольні вікна через `/v1/panel` і
 `/v1/panel/batch`.
+Постійний Spark stream використовує одне з двох ядер worker, щоб пакетний звіт
+ЛР4 міг виконуватися одночасно з потоком ЛР5.

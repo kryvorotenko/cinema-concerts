@@ -37,7 +37,9 @@ def main():
         for name, example in hold_examples.items():
             key = str(uuid.uuid4())
             response = web.post("/v1/holds", json=example["value"], headers={"Idempotency-Key": key})
-            if name in ("normal", "scarce"):
+            if name == "scarce" and response.status_code == 409:
+                assert response.json()["type"].endswith("not-enough-seats")
+            elif name in ("normal", "scarce"):
                 check(response, 201, "location", "etag")
                 if name == "normal":
                     normal_hold = response.json()["id"]

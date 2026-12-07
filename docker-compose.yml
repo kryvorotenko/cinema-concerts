@@ -877,7 +877,7 @@ services:
     - sh
     - -c
     - mkdir -p /data/spark-events && exec spark-submit --master spark://spark-master:7077 --conf spark.ui.port=4041
-      --conf spark.cores.max=2 --conf spark.executor.memory=1g /jobs/stream.py
+      --conf spark.cores.max=1 --conf spark.executor.memory=1g /jobs/stream.py
     ports:
     - ${SPARK_STREAM_UI_PORT:-4041}:4041
     depends_on:
