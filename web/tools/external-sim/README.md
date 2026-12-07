@@ -2,4 +2,4 @@
 
 `external-sim` у кореневому Compose імітує платіжний шлюз на `localhost:8090`. Web worker викликає `POST /charge` з `Idempotency-Key` операції; `GET /effects?key=<id>` показує, скільки разів застосовано зовнішній ефект. Остаточний результат за ключем зберігається при повторі та рестарті.
 
-Типові параметри Compose: `SIM_DELAY_MS=2000-8000`, `SIM_REJECT_SHARE=0.2`, `SIM_ERROR_SHARE=0.05`. Для детермінованих дослідів вони перевизначаються змінними середовища; команди та результати — [Web ЛР4](../../../docs/contracts/WEB-LR4.md) і [результати](../../../results/README.md).
+Типові параметри Compose: `SIM_DELAY_MS=2000-8000`, `SIM_REJECT_SHARE=0.2`, `SIM_ERROR_SHARE=0.05`. Для детермінованих дослідів вони перевизначаються змінними середовища; команди та результати — [Web ЛР4](../../../docs/contracts/WEB-LR4.md) і [перевірки](../../../experiments/README.md).

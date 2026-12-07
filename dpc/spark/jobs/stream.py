@@ -1,10 +1,4 @@
-"""Streaming job (lab 5) - skeleton: Kafka source, JSON schema, checkpoint, an empty foreachBatch.
-
-Runs as the service stream of compose.yaml; restart keeps the checkpoint in /data (O5.4):
-    docker compose kill stream && docker compose up -d stream
-Yours: the event schema of your card, event-time windows and watermark (WATERMARK_MINUTES),
-deduplication (O5.1) and an idempotent write of finalized results in write_batch (O5.4).
-"""
+"""Потокова агрегація Kafka за часом події з checkpoint та ідемпотентним записом."""
 
 import os
 
@@ -18,7 +12,7 @@ CHECKPOINT = os.environ.get(
     "/data/checkpoints/c01-lab5"
 )
 
-# TODO (O5.1): the fields of your event; event_time in UTC (ISO 8601 with Z or epoch milliseconds)
+# Час події передається як ISO 8601 UTC; поля узгоджені з ticket-telemetry.
 SCHEMA = StructType(
     [
         StructField("event_id", StringType()),

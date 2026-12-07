@@ -103,6 +103,11 @@ gateway з історією, SSE і відновленням після розр
 
 Перевірка обмежень схеми та повторної ініціалізації:
 
+```powershell
+Get-Content -Raw experiments/foundation_constraints.sql | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U app -d app
+docker compose run --rm migrate
+```
+
 SQL-перевірка відкочує свої тестові дані. Розподіл лабораторних: [TEAM.md](docs/knowledge/TEAM.md); походження каркасів: [UPSTREAM.md](docs/UPSTREAM.md). Вихідні матеріали Andrii Kovtunenko — MIT, оригінальні LICENSE збережено.
 
 ## DPC ЛР6

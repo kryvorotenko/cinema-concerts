@@ -1,17 +1,4 @@
-"""The `api` process: `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
-
-Where each lab plugs in (item numbers of the guide):
-  DONE (O1.1-O1.4) the scan queue, worker pool and protected sector effect.
-  DONE (O2.1/O2.3/O2.4) POST /v1/compute and reproducible process experiments.
-  TODO (O1.5, D1.4; O2.2, D2.1-D2.6) optional extensions are not selected.
-  DONE (O3.1/O3.3/O3.4) Ray tasks, transactional receiver, and worker retry fault.
-  TODO (O3.2, D3.1-D3.4) optional Ray extensions are not selected.
-  DONE (O4.2/O4.3) Spark report and independent reference.
-  DONE (O5.2/O5.4/O5.5) event-time panel, checkpoint recovery and batch comparison.
-  DONE (O6.1/O6.2) etcd lease leaders, resource generation registry, fenced waitlist assignment.
-  TODO (O6.3, D6.x) optional coordination extensions are not selected.
-Protect your /v1 routers with `dependencies=[Depends(auth.require_token)]`.
-"""
+"""Спільний DPC API: сканування, обчислення, звіти, панель та координація."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager

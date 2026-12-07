@@ -8,4 +8,4 @@
 - `client/` — клієнт DPC, який звертається до `localhost:8000`.
 - `openapi.yaml`, `configs/`, `tools/` — публічний контракт, конфігурація й відтворювані досліди.
 
-Команди лабораторних і результати: [кореневий README](../README.md) та [results](../results/README.md). Спільні інтерфейси Web/DPC: [контракти](../docs/contracts/README.md). Походження каркаса: [UPSTREAM](../docs/UPSTREAM.md).
+Команди лабораторних і результати: [кореневий README](../README.md) та [перевірки](../experiments/README.md). Спільні інтерфейси Web/DPC: [контракти](../docs/contracts/README.md). Походження каркаса: [UPSTREAM](../docs/UPSTREAM.md).

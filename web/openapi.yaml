@@ -38,6 +38,8 @@ tags:
     description: Перевірка квитка сервісом DPC
   - name: waitlist
     description: Повернення місця та випуск квитка за призначенням DPC (staff)
+  - name: notifications
+    description: Одноразові WebSocket-квитки, стрічка сповіщень і SSE
 
 paths:
   /v1/auth/login:
@@ -621,6 +623,125 @@ paths:
         "409": {description: Assignment ще не готовий або не відповідає резерву}
         "503": {description: DPC недоступний}
 
+  /v1/ws-tickets:
+    post:
+      tags: [notifications]
+      operationId: issueWebSocketTicket
+      summary: Видати одноразовий квиток для WebSocket
+      description: Квиток діє не довше 30 секунд. Підключення до `/v1/ws?ticket=...` перевіряє Origin і споживає квиток до accept.
+      responses:
+        "201":
+          description: Квиток видано
+          headers:
+            Cache-Control: {schema: {type: string}, example: no-store}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, expires_at]
+                properties:
+                  ticket: {type: string}
+                  expires_at: {type: string, format: date-time}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/ForeignOrigin"}
+
+  /v1/me/notifications:
+    get:
+      tags: [notifications]
+      operationId: listNotifications
+      summary: Сповіщення поточного користувача після позиції
+      parameters:
+        - {name: after, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: through, in: query, schema: {type: integer, minimum: 0}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 50}}
+      responses:
+        "200":
+          description: Сторінка сповіщень
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/NotificationFeed"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "410": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+
+  /v1/me/notifications/head:
+    get:
+      tags: [notifications]
+      operationId: notificationHead
+      summary: Остання позиція стрічки
+      responses:
+        "200":
+          description: Поточна позиція
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [position]
+                properties:
+                  position: {type: integer, minimum: 0}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+
+  /v1/me/notifications/snapshot:
+    get:
+      tags: [notifications]
+      operationId: notificationSnapshot
+      summary: Узгоджений знімок позиції та останніх сповіщень
+      responses:
+        "200":
+          description: Знімок
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: "#/components/schemas/NotificationFeed"}
+                  - {type: object, required: [position], properties: {position: {type: integer, minimum: 0}}}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+
+  /v1/me/presence:
+    get:
+      tags: [notifications]
+      operationId: notificationPresence
+      summary: Поточні з'єднання користувача за шлюзами
+      responses:
+        "200":
+          description: Активні оренди з'єднань
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [online, connections, gateways]
+                properties:
+                  online: {type: boolean}
+                  connections: {type: integer, minimum: 0}
+                  gateways:
+                    type: array
+                    items:
+                      type: object
+                      required: [gateway, connections]
+                      properties:
+                        gateway: {type: string}
+                        connections: {type: integer, minimum: 1}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+
+  /v1/sse:
+    get:
+      tags: [notifications]
+      operationId: notificationSse
+      summary: Потік сповіщень Server-Sent Events
+      parameters:
+        - {name: after, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: Last-Event-ID, in: header, schema: {type: integer, minimum: 0}}
+      responses:
+        "200":
+          description: Події notification, reset та session-ended; коментарі для підтримання з'єднання
+          content:
+            text/event-stream:
+              schema: {type: string}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/ForeignOrigin"}
+        "410": {$ref: "#/components/responses/Problem"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+
 components:
   securitySchemes:
     sessionCookie:
@@ -827,6 +948,20 @@ components:
             instance: /v1/holds
 
   schemas:
+    NotificationFeed:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [position, kind, payload, created_at]
+            properties:
+              position: {type: integer, minimum: 1}
+              kind: {type: string}
+              payload: {type: object}
+              created_at: {type: string, format: date-time}
     Credentials:
       type: object
       additionalProperties: false

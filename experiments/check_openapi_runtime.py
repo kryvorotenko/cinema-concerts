@@ -72,6 +72,10 @@ def main():
              json={"login": "alice@example.invalid", "password": "alice-pass"})
         call(staff, "web", "POST", "/v1/auth/login", "/v1/auth/login",
              json={"login": "staff@example.invalid", "password": "staff-pass"})
+        call(alice, "web", "POST", "/v1/ws-tickets", "/v1/ws-tickets", expected=201)
+        for path in ("/v1/me/notifications", "/v1/me/notifications/head",
+                     "/v1/me/notifications/snapshot", "/v1/me/presence"):
+            call(alice, "web", "GET", path, path)
         for path in ("/health", "/ready", "/metrics", "/v1/me", "/v1/events",
                      "/v1/holds", "/v1/features"):
             call(alice, "web", "GET", path, path)

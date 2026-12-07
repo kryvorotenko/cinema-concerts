@@ -8,4 +8,4 @@
 - `configs/` — конфігурація реально запущених сервісів Compose.
 - `tools/` — генератори й інструменти дослідів, що використовуються з кореня.
 
-Команди лабораторних і результати: [кореневий README](../README.md) та [results](../results/README.md). Спільні інтерфейси Web/DPC: [контракти](../docs/contracts/README.md). Походження каркаса: [UPSTREAM](../docs/UPSTREAM.md).
+Команди лабораторних і результати: [кореневий README](../README.md) та [перевірки](../experiments/README.md). Спільні інтерфейси Web/DPC: [контракти](../docs/contracts/README.md). Походження каркаса: [UPSTREAM](../docs/UPSTREAM.md).
