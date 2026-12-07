@@ -44,6 +44,19 @@ python experiments/check_openapi_examples.py
 python experiments/check_openapi_runtime.py
 ```
 
+Перед перевіркою DPC ЛР4/5 на чистому томі запустіть профіль `spark`, а потім
+підготуйте вхідні дані для обох API:
+
+```powershell
+docker compose --profile spark up -d --build
+python experiments/prepare_dpc_report.py
+python experiments/prepare_dpc_panel.py
+```
+
+`checks.yaml` містить шляхи до всіх потрібних OpenAPI-файлів. Підготовчі
+команди виконуються окремо: поточна схема перевіряльника не приймає shell-команду
+в `dpc.panel.prepare`.
+
 Для повного стека всіх профілів використовується та сама команда з
 `--profile '*'`. Окремі Compose-проєкти й окремі запуски лабораторних не
 використовуються. Web-клієнт за потреби відкривається через nginx; статичний

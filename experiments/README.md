@@ -9,6 +9,7 @@
 | OpenAPI examples | `python experiments/check_openapi_examples.py` | усі приклади запитів та обов'язкові заголовки |
 | OpenAPI runtime | `python experiments/check_openapi_runtime.py` | коди, media type і схеми реальних HTTP-відповідей |
 | Дані панелі DPC ЛР5 | `python experiments/prepare_dpc_panel.py` | готує однаковий JSONL для batch API та Kafka, очікує фіналізації вікон Spark |
+| Дані звіту DPC ЛР4 | `python experiments/prepare_dpc_report.py` | генерує Parquet та незалежний еталон у спільному томі |
 
 Історичні лабораторні скрипти зберігаються як внутрішні докази й запускаються лише
 в межах цього ж кореневого Compose-проєкту за потреби захисту. Окремих Compose-
@@ -16,6 +17,6 @@
 сценарій для зовнішньої перевірки.
 
 Підготовка панелі потребує запущеного профілю `spark` (`docker compose --profile spark up -d`).
-На чистому томі команда з `checks.yaml` створює вхідний файл, публікує події
+На чистому томі `python experiments/prepare_dpc_panel.py` створює вхідний файл, публікує події
 в `ticket-telemetry` та звіряє два контрольні вікна через `/v1/panel` і
 `/v1/panel/batch`.

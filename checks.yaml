@@ -1,6 +1,6 @@
 # Спільна конфігурація перевірки Web і DPC; у items лише обрані пункти поза ядром.
 web:
-  openapi: web/openapi.yaml
+  openapi: [web/openapi.yaml, web/openapi.payments.yaml]
   base: http://localhost:8080
   users:
     reader:
@@ -33,7 +33,7 @@ web:
     route: route
     status: status
     duration: duration_ms
-  simulator_down: http://localhost:8090/admin/unavailable?seconds=30
+  simulator_down: /admin/unavailable?seconds=30
 
 dpc:
   openapi: dpc/openapi.yaml
@@ -80,7 +80,6 @@ dpc:
     keys: [performance_id, gate]
     tolerance: 1.0e-9
   panel:
-    prepare: python experiments/prepare_dpc_panel.py
     field: windows
     keys: [gate, window_start]
   coordinators:
