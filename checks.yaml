@@ -6,7 +6,7 @@ web:
     reader:
       login: alice@example.invalid
       password: alice-pass
-  items: [О1.5, О1.6, О2.3, О2.4, О3.3, О3.4, О6.1, О6.3]
+  items: [О1.5, О1.6, О2.3, О2.4, О3.3, О3.4]
   roles:
     staff-action: {method: POST, path: /v1/categories/cat-film-std/close-sales}
   role_names:

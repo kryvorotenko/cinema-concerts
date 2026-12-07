@@ -96,6 +96,9 @@ def main():
              json={"holder_name": "OpenAPI probe"})
         call(alice, "web", "POST", "/v1/holds", "/v1/holds",
              json={"category_id": "cat-jazz-std", "seats": 1})
+        call(alice, "web", "POST", "/v1/holds", "/v1/holds",
+             headers={"Idempotency-Key": uuid.uuid4().hex},
+             json={"category_id": "cat-jazz-std", "seats": 1, "seat_ids": None}, expected=422)
         call(alice, "payments", "POST", "/v1/holds/{id}/payments", f"/v1/holds/{hold_id}/payments",
              headers={"Idempotency-Key": uuid.uuid4().hex})
         operation = call(alice, "payments", "POST", "/v1/holds/{id}/payments",
@@ -126,11 +129,19 @@ def main():
         call(dpc, "dpc", "GET", "/v1/coordinator", "/v1/coordinator", expected=401)
         call(dpc, "dpc", "POST", "/v1/compute", "/v1/compute", headers=auth,
              json={"a": 0, "b": 90, "n": 10000, "workers": 2, "method": "simpson", "order": 4})
+        call(dpc, "dpc", "POST", "/v1/compute", "/v1/compute", headers=auth,
+             json={"a": 0, "b": 90, "n": "10000", "workers": 2, "method": "simpson", "order": 4}, expected=400)
         scan_id = "contract-" + uuid.uuid4().hex
         scan = call(dpc, "dpc", "POST", "/v1/scans", "/v1/scans", headers=auth, json={
             "scan_id": scan_id, "ticket_id": "tkt-demo-1", "gate": "gate-1",
             "sector_id": "e2e-sector-jazz", "event_time": "2035-06-01T16:30:00Z"})
         assert scan.status_code == 202, scan.text
+        call(dpc, "dpc", "POST", "/v1/scans", "/v1/scans", headers=auth,
+             json={"scan_id": "contract-" + uuid.uuid4().hex, "ticket_id": "tkt-demo-1",
+                   "gate": "gate-1", "sector_id": "e2e-sector-jazz", "event_time": 1234567890}, expected=400)
+        call(dpc, "dpc", "POST", "/v1/scans", "/v1/scans", headers=auth,
+             json={"scan_id": "contract-" + uuid.uuid4().hex, "ticket_id": "tkt-demo-1",
+                   "gate": "gate-1", "sector_id": "e2e-sector-jazz", "event_time": "1234567890"}, expected=400)
         call(dpc, "dpc", "GET", "/v1/scans/{scan_id}", f"/v1/scans/{scan_id}", headers=auth)
         call(dpc, "dpc", "POST", "/v1/waitlist", "/v1/waitlist", headers=auth,
              json={"waitlist_id": "contract-" + uuid.uuid4().hex,

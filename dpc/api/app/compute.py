@@ -7,7 +7,7 @@ from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .auth import require_token
 from .numerics import T, partial, reference, split
@@ -19,6 +19,8 @@ router = APIRouter(prefix="/v1", dependencies=[Depends(require_token)])
 
 
 class ComputeInput(BaseModel):
+    model_config = ConfigDict(strict=True)
+
     a: float = Field(ge=0, le=T)
     b: float = Field(gt=0, le=T)
     n: int = Field(ge=1, le=MAX_N)

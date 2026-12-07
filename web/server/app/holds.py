@@ -36,6 +36,15 @@ class HoldCreate(BaseModel):
         default=None, min_length=1, max_length=config.HOLD_MAX_SEATS
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def reject_null_and_multiple_selection_fields(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            supplied = [name for name in ("seats", "seat_ids") if name in value]
+            if len(supplied) != 1 or value[supplied[0]] is None:
+                raise ValueError("send exactly one non-null selection field")
+        return value
+
     @model_validator(mode="after")
     def exactly_one_way(self) -> Self:
         if (self.seats is None) == (self.seat_ids is None):

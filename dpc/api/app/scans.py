@@ -2,13 +2,14 @@
 
 import asyncio
 import random
+import re
 from contextlib import suppress
 from datetime import datetime, timezone
 
 import httpx
 import ray
 from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from psycopg.types.json import Jsonb
 
 from . import auth, config, db, metrics
@@ -24,6 +25,15 @@ class ScanInput(BaseModel):
     gate: str = Field(min_length=1)
     sector_id: str = Field(min_length=1)
     event_time: datetime
+
+    @field_validator("event_time", mode="before")
+    @classmethod
+    def event_time_must_be_text(cls, value: object) -> object:
+        if not isinstance(value, str) or re.fullmatch(
+            r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", value
+        ) is None:
+            raise ValueError("event_time must be an RFC 3339 date-time string with timezone")
+        return value
 
 
 class TicketResult(BaseModel):
