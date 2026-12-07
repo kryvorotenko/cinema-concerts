@@ -44,8 +44,8 @@ def inside(sector: str) -> int:
     return httpx.get(f"{DPC}/v1/sector/{sector}", headers=HEADERS, timeout=10).json()["inside"]
 
 
-first = scan("tkt-demo-1", "TKT-DEMO-0001", "e2e-sector-jazz")
-check(first["state"] == "done" and first["decision"]["accepted"], "valid ticket (Web says valid=true) is let in", first)
+first = scan("tkt-demo-1", None, "e2e-sector-jazz")
+check(first["state"] == "done" and first["decision"]["accepted"], "valid ticket without ticket_code is let in", first)
 check(inside("e2e-sector-jazz") == 1, "sector counter went up by one")
 
 again = scan("tkt-demo-1", "TKT-DEMO-0001", "e2e-sector-jazz")
