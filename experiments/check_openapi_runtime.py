@@ -34,6 +34,9 @@ def verify(spec_name, method, template, response):
             spec = spec[key]
         declared = spec
         spec = SPECS[spec_name]
+    for header, definition in declared.get("headers", {}).items():
+        if definition.get("required", False):
+            assert response.headers.get(header), f"{method} {template} -> {response.status_code}: missing {header}"
     if response.status_code == 204:
         assert not response.content, (template, response.text)
     elif "content" in declared:
@@ -126,6 +129,10 @@ def main():
                  expected=(200, 404) if path in ("/v1/reports/main/published", "/v1/reports/main/reference", "/v1/panel/batch") else 200)
         call(dpc, "dpc", "GET", "/v1/sector/{sector_id}", "/v1/sector/e2e-sector-jazz", headers=auth)
         call(dpc, "dpc", "GET", "/v1/scans/{scan_id}", "/v1/scans/no-such-scan", headers=auth, expected=404)
+        call(dpc, "dpc", "POST", "/v1/scans", "/v1/scans", headers=auth,
+             json={"scan_id": "contract-" + uuid.uuid4().hex, "ticket_id": "tkt-demo-1",
+                   "gate": "gate-1", "sector_id": "no-such-sector",
+                   "event_time": "2035-06-01T16:30:00Z"}, expected=404)
         call(dpc, "dpc", "GET", "/v1/coordinator", "/v1/coordinator", expected=401)
         call(dpc, "dpc", "POST", "/v1/compute", "/v1/compute", headers=auth,
              json={"a": 0, "b": 90, "n": 10000, "workers": 2, "method": "simpson", "order": 4})
@@ -136,6 +143,12 @@ def main():
             "scan_id": scan_id, "ticket_id": "tkt-demo-1", "gate": "gate-1",
             "sector_id": "e2e-sector-jazz", "event_time": "2035-06-01T16:30:00Z"})
         assert scan.status_code == 202, scan.text
+        call(dpc, "dpc", "POST", "/v1/scans", "/v1/scans", headers=auth, json={
+            "scan_id": scan_id, "ticket_id": "tkt-demo-1", "gate": "gate-1",
+            "sector_id": "e2e-sector-jazz", "event_time": "2035-06-01T16:30:00Z"}, expected=202)
+        call(dpc, "dpc", "POST", "/v1/scans", "/v1/scans", headers=auth, json={
+            "scan_id": scan_id, "ticket_id": "tkt-demo-1", "gate": "another-gate",
+            "sector_id": "e2e-sector-jazz", "event_time": "2035-06-01T16:30:00Z"}, expected=409)
         call(dpc, "dpc", "POST", "/v1/scans", "/v1/scans", headers=auth,
              json={"scan_id": "contract-" + uuid.uuid4().hex, "ticket_id": "tkt-demo-1",
                    "gate": "gate-1", "sector_id": "e2e-sector-jazz", "event_time": 1234567890}, expected=400)
@@ -143,9 +156,17 @@ def main():
              json={"scan_id": "contract-" + uuid.uuid4().hex, "ticket_id": "tkt-demo-1",
                    "gate": "gate-1", "sector_id": "e2e-sector-jazz", "event_time": "1234567890"}, expected=400)
         call(dpc, "dpc", "GET", "/v1/scans/{scan_id}", f"/v1/scans/{scan_id}", headers=auth)
+        waitlist_body = {"waitlist_id": "contract-" + uuid.uuid4().hex,
+                         "performance_id": "scr-jazz-1", "buyer_id": "usr-alice"}
+        # A previous run may already have queued this buyer for the performance.
+        call(dpc, "dpc", "POST", "/v1/waitlist", "/v1/waitlist", headers=auth, json=waitlist_body, expected=(201, 409))
+        call(dpc, "dpc", "POST", "/v1/waitlist", "/v1/waitlist", headers=auth, json=waitlist_body, expected=409)
         call(dpc, "dpc", "POST", "/v1/waitlist", "/v1/waitlist", headers=auth,
-             json={"waitlist_id": "contract-" + uuid.uuid4().hex,
-                   "performance_id": "scr-jazz-1", "buyer_id": "usr-alice"})
+             json={**waitlist_body, "waitlist_id": "contract-" + uuid.uuid4().hex,
+                   "performance_id": "no-such-performance"}, expected=404)
+        call(dpc, "dpc", "POST", "/v1/waitlist", "/v1/waitlist", headers=auth,
+             json={**waitlist_body, "waitlist_id": "contract-" + uuid.uuid4().hex,
+                   "buyer_id": "no-such-buyer"}, expected=404)
         report = call(dpc, "dpc", "POST", "/v1/reports/main/refresh",
                       "/v1/reports/main/refresh", headers=auth)
         assert report.status_code in (202, 409), report.text

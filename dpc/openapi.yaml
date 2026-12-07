@@ -74,9 +74,11 @@ components:
           title: Workers
         method:
           type: string
+          enum: [midpoint, simpson]
           title: Method
         order:
           type: integer
+          enum: [2, 4]
           title: Order
         chunks_per_worker:
           type: integer
@@ -100,6 +102,7 @@ components:
       - method
       - order
       title: ComputeInput
+      description: Use midpoint with order 2, or simpson with order 4.
     WaitlistInput:
       properties:
         waitlist_id:
@@ -138,6 +141,64 @@ components:
           type: string
         detail:
           type: string
+    ScanAccepted:
+      type: object
+      required: [scan_id, state]
+      properties:
+        scan_id:
+          type: string
+        state:
+          type: string
+          enum: [queued, processing, done, rejected, failed]
+    ScanState:
+      type: object
+      required: [id, ticket_id, ticket_code, gate, sector_id, event_time, state, arrived_at]
+      properties:
+        id:
+          type: string
+        ticket_id:
+          type: string
+        ticket_code:
+          type: string
+        gate:
+          type: string
+        sector_id:
+          type: string
+        event_time:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum: [queued, processing, done, rejected, failed]
+        arrived_at:
+          type: string
+          format: date-time
+        started_at:
+          type: [string, 'null']
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+        decision:
+          type: [object, 'null']
+        error_code:
+          type: [string, 'null']
+    SectorState:
+      type: object
+      required: [id, performance_id, capacity, inside, invariant_ok]
+      properties:
+        id:
+          type: string
+        performance_id:
+          type: string
+        capacity:
+          type: integer
+          minimum: 0
+        inside:
+          type: integer
+          minimum: 0
+        invariant_ok:
+          type: boolean
 paths:
   /v1/waitlist:
     post:
@@ -155,7 +216,15 @@ paths:
           description: Buyer queued
           content:
             application/json:
-              schema: {}
+              schema:
+                type: object
+                required: [waitlist_id, status]
+                properties:
+                  waitlist_id:
+                    type: string
+                  status:
+                    type: string
+                    const: waiting
         '401':
           description: API token required
           content: &id001
@@ -164,6 +233,9 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '409':
           description: Duplicate waitlist entry
+          content: *id001
+        '404':
+          description: Performance or buyer not found
           content: *id001
         '400':
           description: Invalid request body
@@ -245,6 +317,10 @@ paths:
                 - time_s
                 - workers
                 - sum_mode
+                - method
+                - order
+                - n
+                - chunks_per_worker
                 properties:
                   value:
                     type: number
@@ -264,6 +340,16 @@ paths:
                     - none
                     - lock
                     - local
+                  method:
+                    type: string
+                    enum: [midpoint, simpson]
+                  order:
+                    type: integer
+                    enum: [2, 4]
+                  n:
+                    type: integer
+                  chunks_per_worker:
+                    type: integer
         '400':
           description: Invalid interval or method/order pair
           content: *id001
@@ -330,12 +416,14 @@ paths:
           headers:
             Location:
               description: Path to the accepted scan state
+              required: true
               schema:
                 type: string
               example: /v1/scans/scan-c01-0001
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: '#/components/schemas/ScanAccepted'
         '400':
           description: Invalid input
           content: *id001
@@ -345,11 +433,26 @@ paths:
         '409':
           description: scan_id reused with different content
           content: *id001
+        '404':
+          description: Sector not found
+          content: *id001
         '429':
           description: Queue full; Retry-After header set
+          headers:
+            Retry-After:
+              description: Delay in seconds before retrying
+              required: true
+              schema:
+                type: string
           content: *id001
         '503':
           description: Service draining
+          headers:
+            Retry-After:
+              description: Delay in seconds before retrying
+              required: true
+              schema:
+                type: string
           content: *id001
       summary: POST /v1/scans
   /v1/scans/{scan_id}:
@@ -368,7 +471,8 @@ paths:
           description: State and decision of a scan
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: '#/components/schemas/ScanState'
         '404':
           description: Scan not found
           content: *id001
@@ -393,7 +497,8 @@ paths:
           description: Sector capacity and inside count; invariant_ok is true when 0 <= inside <= capacity
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: '#/components/schemas/SectorState'
         '404':
           description: Sector not found
           content: *id001
@@ -409,6 +514,12 @@ paths:
       responses:
         '202':
           description: Spark report started; Location points to /v1/reports/main
+          headers:
+            Location:
+              description: Path to the report status
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -430,6 +541,9 @@ paths:
         '409':
           description: Report already running
           content: *id001
+        '502':
+          description: Spark runner returned an invalid response
+          content: *id001
         '503':
           description: Spark runner unavailable
           content: *id001
@@ -450,6 +564,9 @@ paths:
                 title: Response Get Report V1 Reports Main Get
         '401':
           description: API token required
+          content: *id001
+        '500':
+          description: Published report cannot be read
           content: *id001
         '502':
           description: Spark runner returned an invalid response
@@ -477,6 +594,9 @@ paths:
           content: *id001
         '404':
           description: Reference file not prepared
+          content: *id001
+        '500':
+          description: Reference file cannot be read
           content: *id001
       operationId: get_v1_reports_main_reference
       summary: GET /v1/reports/main/reference
@@ -516,6 +636,9 @@ paths:
           content: *id001
         '404':
           description: Batch input file has not been prepared
+          content: *id001
+        '500':
+          description: Batch input file is invalid
           content: *id001
       operationId: get_v1_panel_batch
       summary: GET /v1/panel/batch
@@ -560,4 +683,7 @@ paths:
           content: *id001
         '404':
           description: No published report
+          content: *id001
+        '500':
+          description: Published report cannot be read
           content: *id001

@@ -38,6 +38,16 @@ class AssignInput(RegisterInput):
 async def join_waitlist(payload: WaitlistInput):
     async with db.connection() as conn:
         async with conn.transaction():
+            performance = await (await conn.execute(
+                "SELECT 1 FROM screenings WHERE id=%s", (payload.performance_id,)
+            )).fetchone()
+            if performance is None:
+                raise Problem(404, "performance-not-found", "Performance not found")
+            buyer = await (await conn.execute(
+                "SELECT 1 FROM users WHERE id=%s", (payload.buyer_id,)
+            )).fetchone()
+            if buyer is None:
+                raise Problem(404, "buyer-not-found", "Buyer not found")
             row = await (await conn.execute(
                 "INSERT INTO waitlist_entries(id,performance_id,buyer_id) VALUES (%s,%s,%s)"
                 " ON CONFLICT DO NOTHING RETURNING id",
