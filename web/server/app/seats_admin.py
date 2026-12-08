@@ -8,15 +8,31 @@ from .jsonlog import log
 SEATS_PER_ROW = 10
 
 _INSERT_SEATS = """
+    WITH candidates AS (
+        SELECT c.id || ':' || r.label || (mod(g, %(per_row)s) + 1) AS id,
+               c.screening_id, c.id AS category_id,
+               c.name || ' ' || r.label AS row_label, mod(g, %(per_row)s) + 1 AS seat_number, g
+        FROM seat_categories c
+        CROSS JOIN generate_series(%(first)s::int, %(last)s::int) AS g
+        CROSS JOIN LATERAL (
+            SELECT CASE WHEN g / %(per_row)s < 26 THEN chr(65 + g / %(per_row)s)
+                        ELSE 'R' || (g / %(per_row)s + 1) END AS label
+        ) r
+        WHERE c.id = %(category)s
+          AND NOT EXISTS (
+              SELECT 1 FROM seats s
+              WHERE s.id = c.id || ':' || r.label || (mod(g, %(per_row)s) + 1)
+                 OR (s.screening_id = c.screening_id AND s.row_label = c.name || ' ' || r.label
+                     AND s.seat_number = mod(g, %(per_row)s) + 1)
+          )
+        ORDER BY g
+        LIMIT (
+            SELECT greatest(c.capacity - (SELECT count(*) FROM seats s WHERE s.category_id = c.id), 0)
+            FROM seat_categories c WHERE c.id = %(category)s
+        )
+    )
     INSERT INTO seats (id, screening_id, category_id, row_label, seat_number)
-    SELECT c.id || ':' || r.label || (mod(g, %(per_row)s) + 1), c.screening_id, c.id,
-           c.name || ' ' || r.label, mod(g, %(per_row)s) + 1
-    FROM seat_categories c
-    CROSS JOIN generate_series(%(first)s::int, %(last)s::int) AS g
-    CROSS JOIN LATERAL (
-        SELECT CASE WHEN g / %(per_row)s < 26 THEN chr(65 + g / %(per_row)s) ELSE 'R' || (g / %(per_row)s + 1) END AS label
-    ) r
-    WHERE c.id = %(category)s
+    SELECT id, screening_id, category_id, row_label, seat_number FROM candidates
     ON CONFLICT DO NOTHING
 """
 
