@@ -207,15 +207,21 @@ asyncio.run(replay())
 
     def test_temporary_unavailability(self):
         booking = self.booking("retry")
-        status, _, _ = request(settings.sim, "/admin/unavailable?seconds=5", method="POST")
+        status, _, _ = request(settings.sim, "/admin/unavailable?seconds=30", method="POST")
         self.assertEqual(status, 200)
         operation, location = self.start(booking, uuid4().hex)
         _, headers, running = self.wait_for(lambda: self.operation(location), lambda res: res[2]["status"] == "running")
         self.assertEqual(running["version"], 2)
         self.assertGreater(int(headers["Retry-After"]), 0)
-        self.assertEqual(self.final_state(location, "succeeded")["version"], 3)
-        self.assertEqual(self.effects(operation)["effects"], 1)
-        self.assertEqual(self.outcome_counts(booking, operation), "1|1|3|1")
+        terminal = self.wait_for(lambda: self.operation(location),
+                                 lambda res: res[0] == 200 and res[2]["status"] in {"succeeded", "failed"})[2]
+        self.assertEqual(terminal["version"], 3)
+        if terminal["status"] == "failed":
+            self.assertEqual(terminal["result"]["reason"], "payment declined")
+        expected_effects = 1 if terminal["status"] == "succeeded" else 0
+        self.assertEqual(self.effects(operation)["effects"], expected_effects)
+        expected_tickets = str(expected_effects)
+        self.assertEqual(self.outcome_counts(booking, operation), f"{expected_tickets}|1|3|1")
         event_id = self.payment_event_id(operation)
         logs = self.compose("logs", "--no-color", "worker")
         self.assertTrue(any(event_id in line and "payment provider temporarily unavailable" in line

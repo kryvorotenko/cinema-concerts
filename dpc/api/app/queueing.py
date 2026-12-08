@@ -14,9 +14,12 @@ class AdmissionQueue:
         self.queue: asyncio.Queue[str] = asyncio.Queue(maxsize=capacity)
         self.reserved = 0
 
+    def full(self) -> bool:
+        return self.queue.qsize() + self.reserved >= self.queue.maxsize
+
     @contextmanager
     def reserve(self):
-        if self.queue.qsize() + self.reserved >= self.queue.maxsize:
+        if self.full():
             raise asyncio.QueueFull
         self.reserved += 1
         try:

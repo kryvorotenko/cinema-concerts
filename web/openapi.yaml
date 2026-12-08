@@ -267,9 +267,9 @@ paths:
                 summary: Звичайний запит
                 value: {category_id: cat-jazz-std, seats: 2}
               scarce:
-                summary: Категорія з обмеженою кількістю місць (гонка й 409)
-                value: {category_id: cat-scarce, seats: 1}
-                x-capacity: 5
+                summary: Категорія для досліду 300 покупців на 50 місць
+                value: {category_id: cat-race-50, seats: 1}
+                x-capacity: 50
               missing:
                 summary: Категорії немає
                 value: {category_id: no-such-category, seats: 1}

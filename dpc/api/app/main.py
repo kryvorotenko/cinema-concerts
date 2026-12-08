@@ -25,6 +25,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 middleware.install(app)
+app.add_middleware(middleware.FastHealth)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[config.CLIENT_ORIGIN],
