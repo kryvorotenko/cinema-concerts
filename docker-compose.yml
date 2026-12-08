@@ -42,6 +42,19 @@ services:
     restart: 'no'
     env_file:
     - ./config/project.env
+  seat-backfill:
+    build: ./web/server
+    image: project-web:${APP_TAG:-dev}
+    command: [python, -m, app.seats_admin, backfill]
+    environment:
+      DATABASE_URL: postgresql://app:app@postgres:5432/app
+      INSTANCE: seat-backfill
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: 'no'
+    env_file:
+    - ./config/project.env
   app-a:
     build: ./web/server
     image: project-web:${APP_TAG:-dev}
@@ -68,7 +81,7 @@ services:
       NOTIFICATION_RETENTION_SECONDS: ${NOTIFICATION_RETENTION_SECONDS:-604800}
       NOTIFICATION_CLEANUP_SECONDS: ${NOTIFICATION_CLEANUP_SECONDS:-60}
     depends_on:
-      migrate:
+      seat-backfill:
         condition: service_completed_successfully
     restart: unless-stopped
     stop_grace_period: 30s
@@ -104,7 +117,7 @@ services:
       NOTIFICATION_RETENTION_SECONDS: ${NOTIFICATION_RETENTION_SECONDS:-604800}
       NOTIFICATION_CLEANUP_SECONDS: ${NOTIFICATION_CLEANUP_SECONDS:-60}
     depends_on:
-      migrate:
+      seat-backfill:
         condition: service_completed_successfully
     restart: unless-stopped
     stop_grace_period: 30s
@@ -140,7 +153,7 @@ services:
       NOTIFICATION_RETENTION_SECONDS: ${NOTIFICATION_RETENTION_SECONDS:-604800}
       NOTIFICATION_CLEANUP_SECONDS: ${NOTIFICATION_CLEANUP_SECONDS:-60}
     depends_on:
-      migrate:
+      seat-backfill:
         condition: service_completed_successfully
     restart: unless-stopped
     stop_grace_period: 30s

@@ -102,7 +102,7 @@ async def main() -> None:
         bob = await login(c, "bob@example.invalid", "bob-pass")
         check(bool(alice and bob), "both users are logged in")
         have = sql("SELECT count(*) FROM seats WHERE category_id = %s", (RACE,))[0][0]
-        check(have == 50, "the seats are backfilled (50 seats in the race category); run seats_admin backfill if not")
+        check(have == 50, "the seats are backfilled (50 seats in the race category); check seat-backfill if not")
         check(consistent(), "before the test: seats, bookings and available agree (seats_admin check)")
 
         r = await c.get("/v1/features", headers=cookie(alice))

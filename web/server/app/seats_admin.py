@@ -25,6 +25,12 @@ async def backfill(batch: int) -> None:
     await db.open_pool()
     try:
         async with db.connection() as conn:
+            available = await (await conn.execute(
+                "SELECT to_regclass('public.booking_seats') AS table_name"
+            )).fetchone()
+            if available["table_name"] is None:
+                log("seats.backfill_skipped", reason="booking_seats migration not applied")
+                return
             cur = await conn.execute("SELECT id, capacity FROM seat_categories ORDER BY id")
             categories = await cur.fetchall()
         for category in categories:

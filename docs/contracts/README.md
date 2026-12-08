@@ -121,7 +121,7 @@ replication factor 1. Для керованого досліду О5.3 до пе
 
 Конкретні місця за рядом і номером замість лічильника категорії, прапорець `explicit-seats`, межа повернення та
 коректне завершення процесу за SIGTERM: [WEB-LR6.md](WEB-LR6.md). Міграція `023_web_seats.sql` лише додає таблицю
-`booking_seats`, тригер і таблицю `feature_flags`; наповнення місцями — `python -m app.seats_admin backfill`.
+`booking_seats`, тригер і таблицю `feature_flags`; наповнення місцями автоматично виконує одноразовий Compose-сервіс `seat-backfill` після міграцій (повтор: `docker compose run --rm seat-backfill`).
 
 ## Повернуте місце Web → черга DPC
 

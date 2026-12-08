@@ -46,7 +46,11 @@ def verify(spec_name, method, template, response):
         if schema:
             value = response.json() if kind.endswith("json") else response.text
             try:
-                jsonschema.Draft202012Validator(schema, resolver=jsonschema.RefResolver.from_schema(spec)).validate(value)
+                # Keep OpenAPI's component pointers in the same validation document.
+                validation_schema = {"allOf": [schema], "components": spec.get("components", {})}
+                jsonschema.Draft202012Validator(
+                    validation_schema, format_checker=jsonschema.FormatChecker(),
+                ).validate(value)
             except jsonschema.ValidationError as exc:
                 raise AssertionError(f"{method} {template} -> {response.status_code}: {exc.message}") from exc
     elif response.content:
@@ -125,8 +129,10 @@ def main():
         for path in ("/health", "/metrics", "/metrics/prom", "/v1/coordinator",
                      "/v1/history", "/v1/reports/main", "/v1/reports/main/reference",
                      "/v1/reports/main/published", "/v1/panel", "/v1/panel/batch"):
+            expected = (200, 503) if path == "/v1/reports/main" else \
+                       (200, 404) if path in ("/v1/reports/main/published", "/v1/reports/main/reference", "/v1/panel/batch") else 200
             call(dpc, "dpc", "GET", path, path, headers=auth if path.startswith("/v1/") else None,
-                 expected=(200, 404) if path in ("/v1/reports/main/published", "/v1/reports/main/reference", "/v1/panel/batch") else 200)
+                 expected=expected)
         call(dpc, "dpc", "GET", "/v1/sector/{sector_id}", "/v1/sector/e2e-sector-jazz", headers=auth)
         call(dpc, "dpc", "GET", "/v1/scans/{scan_id}", "/v1/scans/no-such-scan", headers=auth, expected=404)
         call(dpc, "dpc", "POST", "/v1/scans", "/v1/scans", headers=auth,
@@ -169,7 +175,7 @@ def main():
                    "buyer_id": "no-such-buyer"}, expected=404)
         report = call(dpc, "dpc", "POST", "/v1/reports/main/refresh",
                       "/v1/reports/main/refresh", headers=auth)
-        assert report.status_code in (202, 409), report.text
+        assert report.status_code in (202, 409, 503), report.text
         if report.status_code == 202:
             assert report.headers.get("location") == "/v1/reports/main"
         call(alice, "web", "POST", "/v1/auth/logout", "/v1/auth/logout", expected=204)

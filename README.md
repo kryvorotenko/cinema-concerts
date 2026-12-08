@@ -13,7 +13,7 @@
 docker compose up -d --build
 ```
 
-Compose автоматично застосовує міграції та створює топіки; `python experiments/check_foundation.py` перевіряє основу після запуску. Web API: http://localhost:8080; DPC API: http://localhost:8000. PostgreSQL — `localhost:5432` (локальні база/користувач/пароль: `app`), Kafka — `localhost:9094`, Kafka UI — http://localhost:8085.
+Compose автоматично застосовує міграції, заповнює місця після Web ЛР6 та створює топіки; `python experiments/check_foundation.py` перевіряє основу після запуску. Web API: http://localhost:8080; DPC API: http://localhost:8000. PostgreSQL — `localhost:5432` (локальні база/користувач/пароль: `app`), Kafka — `localhost:9094`, Kafka UI — http://localhost:8085.
 
 Додаткові компоненти запускаються профілями `async`, `ray`, `spark`, `coordination`, `monitoring`, `extras` як частини цього ж спільного проєкту; для повного стека використовується `docker compose --profile '*' up -d --build`. Для всіх профілів потрібен значний запас оперативної пам'яті. Зупинка без видалення даних: `docker compose --profile '*' down`.
 
