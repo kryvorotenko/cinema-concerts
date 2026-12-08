@@ -1,5 +1,8 @@
 """Ray tasks validate tickets and call the API receiver; they never mutate sectors."""
 
+import random
+import time
+
 import httpx
 import psycopg
 import ray
@@ -11,11 +14,8 @@ from .faults import fault
 
 @ray.remote(max_retries=2, retry_exceptions=False)
 def scan_task(scan: dict) -> dict:
+    time.sleep(random.uniform(config.TICKET_CHECK_MIN_MS, config.TICKET_CHECK_MAX_MS) / 1000)
     if config.TICKET_CHECK_MODE == "fixture":
-        import random
-        import time
-
-        time.sleep(random.uniform(config.TICKET_CHECK_MIN_MS, config.TICKET_CHECK_MAX_MS) / 1000)
         with psycopg.connect(config.DATABASE_URL, row_factory=dict_row) as conn:
             ticket = conn.execute(
                 "SELECT t.id AS ticket_id, b.screening_id AS performance_id,"

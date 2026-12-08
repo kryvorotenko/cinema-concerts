@@ -1,7 +1,10 @@
 """C01 batch report (O4.2), submitted by the DPC API through spark-runner."""
 
 import argparse
+import json
 import os
+import uuid
+from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
@@ -79,7 +82,21 @@ def main() -> None:
         report = build(spark.read.parquet(args.facts), spark.read.parquet(args.dim))
         report.write.mode("error").option("ignoreNullFields", "false").json(args.out)
         if args.publish:
+            from report_reference import read_reference
             from publish_report import publish
+
+            data_dir = Path(args.facts).parent
+            reference = data_dir / "reference.json"
+            temporary = data_dir / f".reference-{uuid.uuid4().hex}.tmp"
+            try:
+                with temporary.open("w", encoding="utf-8") as target:
+                    json.dump({"rows": read_reference(data_dir)}, target)
+                    target.write("\n")
+                    target.flush()
+                    os.fsync(target.fileno())
+                os.replace(temporary, reference)
+            finally:
+                temporary.unlink(missing_ok=True)
             publish(args.out)
             print(f"report published: {args.out}")
         print(f"report written to {args.out}")

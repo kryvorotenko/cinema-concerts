@@ -46,7 +46,7 @@ Spark читає `scans` і `performances` з Parquet, залишає рядки
 |---|---|
 | `POST /v1/reports/main/refresh` без тіла | `202`, запускає `report.py` через Spark runner та повертає `state`, `run` і `result: null`. Поки задача працює, повторний запуск повертає `409`. |
 | `GET /v1/reports/main` | `state` дорівнює `idle`, `running`, `done` або `failed`. За `done` повертає `result: {"rows": [...]}`. |
-| `GET /v1/reports/main/reference` | `{"rows": [...]}` з незалежного розрахунку. Якщо еталон ще не підготовлено, повертає `404`. |
+| `GET /v1/reports/main/reference` | `{"rows": [...]}` з незалежного розрахунку. Після завершеного `refresh` еталон створюється автоматично; до першого запуску повертає `404`. |
 
 Spark записує результати в окремий каталог для кожного запуску під
 `/data/c01-lab4/reports`. API читає їх після успішного завершення задачі.
@@ -517,14 +517,12 @@ docker compose -p $labProject --profile spark ps
 
 Дочекайтеся статусу **ALIVE** для воркера в [Spark Master UI](http://localhost:18280).
 `docker compose cp` створює каталог `/data/c01-lab4` у новому спільному
-томі й копіює в нього обидві таблиці. Після копіювання один раз обчисліть
-еталон і запустіть наскрізну перевірку.
+томі й копіює в нього обидві таблиці. Після копіювання запустіть наскрізну
+перевірку: `refresh` сам обчислить незалежний еталон.
 
 ```powershell
 docker compose -p $labProject --profile spark cp $localData spark-runner:/data/c01-lab4
 if ($LASTEXITCODE -ne 0) { throw 'Помилка копіювання Parquet' }
-docker compose -p $labProject --profile spark exec -T spark-runner python /jobs/report_reference.py /data/c01-lab4 --out /data/c01-lab4/reference.json
-if ($LASTEXITCODE -ne 0) { throw 'Помилка розрахунку еталона' }
 uv run --no-project --python 3.14 python -B ./experiments/check_dpc_lab4.py --api http://localhost:18000 --expected-total 93 --timeout 300
 ```
 

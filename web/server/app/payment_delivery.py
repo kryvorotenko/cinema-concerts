@@ -12,6 +12,10 @@ from . import broker, config
 from .jsonlog import log
 
 
+class TransientDeliveryError(RuntimeError):
+    """The external provider may recover; keep the durable delivery pending."""
+
+
 @asynccontextmanager
 async def locked_delivery(delivery_id):
     async with await psycopg.AsyncConnection.connect(config.DATABASE_URL, autocommit=True, row_factory=dict_row) as conn:
@@ -59,7 +63,9 @@ async def process(record, handler, handle):
 
         delay = config.PAYMENT_RETRY_SECONDS if state["reason"] == "attempt interrupted" else 0
         await asyncio.sleep(max(delay, float(state["wait_seconds"])))
-        for attempt in range(state["attempts"] + 1, config.PAYMENT_MAX_ATTEMPTS + 1):
+        attempt = state["attempts"]
+        while True:
+            attempt += 1
             await conn.execute(
                 """
                 UPDATE payment_delivery SET attempts = %s, reason = 'attempt interrupted',
@@ -79,8 +85,10 @@ async def process(record, handler, handle):
                     """, (reason, config.PAYMENT_RETRY_SECONDS, delivery_id),
                 )
                 log("payment.retry_failed", event_id=delivery_id, attempt=attempt, reason=reason)
-                if attempt < config.PAYMENT_MAX_ATTEMPTS:
+                if isinstance(exc, TransientDeliveryError) or attempt < config.PAYMENT_MAX_ATTEMPTS:
                     await asyncio.sleep(config.PAYMENT_RETRY_SECONDS)
+                    continue
+                break
             else:
                 await conn.execute("DELETE FROM payment_delivery WHERE delivery_id = %s", (delivery_id,))
                 return

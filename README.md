@@ -53,6 +53,10 @@ python experiments/prepare_dpc_report.py
 python experiments/prepare_dpc_panel.py
 ```
 
+Під час `POST /v1/reports/main/refresh` Spark створює незалежний Python-еталон
+для тих самих Parquet-даних і публікує його разом зі звітом. На чистому томі
+`GET /v1/reports/main/reference` стає доступним після завершення refresh.
+
 `checks.yaml` містить шляхи до всіх потрібних OpenAPI-файлів. Підготовчі
 команди виконуються окремо: поточна схема перевіряльника не приймає shell-команду
 в `dpc.panel.prepare`.

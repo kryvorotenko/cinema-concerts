@@ -49,7 +49,6 @@ def main() -> None:
     args = parser.parse_args()
     token = os.environ.get("API_TOKEN", "dev-token")
     try:
-        reference = request(args.api, token, "GET", "/reference")["rows"]
         run = request(args.api, token, "POST", "/refresh", expected_status=202)["run"]
         deadline = time.monotonic() + args.timeout
         while time.monotonic() < deadline:
@@ -60,6 +59,7 @@ def main() -> None:
                 raise ValueError(f"Spark report {run} failed. See spark-runner logs and Spark History.")
             if report["state"] == "done":
                 rows = report["result"]["rows"]
+                reference = request(args.api, token, "GET", "/reference")["rows"]
                 compare_rows(rows, reference)
                 total = sum(row["pass_count"] for row in rows)
                 if args.expected_total is not None and total != args.expected_total:

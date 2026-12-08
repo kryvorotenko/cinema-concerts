@@ -3,7 +3,7 @@
 
 import asyncio
 import json
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
@@ -40,8 +40,10 @@ def charge(operation: dict) -> dict:
             result = json.load(response)
     except HTTPError as exc:
         if exc.code == 503:
-            raise RuntimeError("payment provider temporarily unavailable") from exc
+            raise payment_delivery.TransientDeliveryError("payment provider temporarily unavailable") from exc
         raise
+    except (URLError, TimeoutError) as exc:
+        raise payment_delivery.TransientDeliveryError("payment provider temporarily unavailable") from exc
 
     if result.get("status") not in ("accepted", "rejected"):
         raise RuntimeError(f"unexpected payment response: {result}")

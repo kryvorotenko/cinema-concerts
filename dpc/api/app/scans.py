@@ -120,8 +120,8 @@ runtime = Runtime()
 
 async def verify_ticket(row: dict, client: httpx.AsyncClient) -> TicketResult:
     # Slow external check is strictly outside the sector transaction.
+    await asyncio.sleep(random.uniform(config.TICKET_CHECK_MIN_MS, config.TICKET_CHECK_MAX_MS) / 1000)
     if config.TICKET_CHECK_MODE == "fixture":
-        await asyncio.sleep(random.uniform(config.TICKET_CHECK_MIN_MS, config.TICKET_CHECK_MAX_MS) / 1000)
         async with db.connection() as conn:
             result = await conn.execute(
                 "SELECT t.id AS ticket_id, b.screening_id AS performance_id,"
