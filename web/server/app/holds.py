@@ -1,4 +1,5 @@
 import asyncio
+import unicodedata
 import uuid
 from typing import Annotated, Any, Self
 
@@ -6,7 +7,7 @@ import psycopg
 from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import JSONResponse
 from psycopg import AsyncConnection
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import config, db, idempotency
 from . import seats as seatmap
@@ -25,6 +26,13 @@ class HoldPatch(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     holder_name: str = Field(min_length=1, max_length=100)
+
+    @field_validator("holder_name")
+    @classmethod
+    def printable_name(cls, value: str) -> str:
+        if any(unicodedata.category(char) in ("Cc", "Cs") for char in value):
+            raise ValueError("holder_name must not contain control characters")
+        return value
 
 
 class HoldCreate(BaseModel):

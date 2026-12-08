@@ -3,8 +3,10 @@
 import asyncio
 import random
 import re
+import unicodedata
 from contextlib import suppress
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 import httpx
 import ray
@@ -19,12 +21,26 @@ from .queueing import AdmissionQueue
 
 
 class ScanInput(BaseModel):
-    scan_id: str = Field(min_length=1)
-    ticket_id: str = Field(min_length=1)
-    ticket_code: str | None = Field(default=None, min_length=1)
-    gate: str = Field(min_length=1)
-    sector_id: str = Field(min_length=1)
+    scan_id: str = Field(min_length=1, max_length=128)
+    ticket_id: str = Field(min_length=1, max_length=128)
+    ticket_code: str | None = Field(default=None, min_length=1, max_length=256)
+    gate: str = Field(min_length=1, max_length=128)
+    sector_id: str = Field(min_length=1, max_length=128)
     event_time: datetime
+
+    @field_validator("scan_id", "ticket_id", "ticket_code", "gate", "sector_id")
+    @classmethod
+    def plain_text(cls, value: str | None) -> str | None:
+        if value is not None and any(unicodedata.category(char) in ("Cc", "Cs") for char in value):
+            raise ValueError("text fields must not contain control characters")
+        return value
+
+    @field_validator("scan_id")
+    @classmethod
+    def path_segment(cls, value: str) -> str:
+        if "/" in value or value in (".", ".."):
+            raise ValueError("scan_id must be one URI path segment")
+        return value
 
     @field_validator("event_time", mode="before")
     @classmethod
@@ -266,7 +282,7 @@ async def submit_scan(payload: ScanInput, response: Response):
                         }.items())
                         if not same:
                             raise Problem(409, "scan-id-conflict", "scan_id already has different content")
-                        response.headers["Location"] = f"/v1/scans/{payload.scan_id}"
+                        response.headers["Location"] = f"/v1/scans/{quote(payload.scan_id, safe='')}"
                         return {"scan_id": payload.scan_id, "state": existing["state"]}
                     inserted = await (await conn.execute(
                         "INSERT INTO scans(id,ticket_id,ticket_code,gate,sector_id,event_time,state) VALUES (%s,%s,%s,%s,%s,%s,'queued') ON CONFLICT (id) DO NOTHING RETURNING id",
@@ -279,7 +295,7 @@ async def submit_scan(payload: ScanInput, response: Response):
     except asyncio.QueueFull:
         runtime.refused += 1
         raise Problem(429, "queue-full", "Scan queue is full", headers={"Retry-After": "1"}) from None
-    response.headers["Location"] = f"/v1/scans/{payload.scan_id}"
+    response.headers["Location"] = f"/v1/scans/{quote(payload.scan_id, safe='')}"
     return {"scan_id": payload.scan_id, "state": "queued"}
 
 

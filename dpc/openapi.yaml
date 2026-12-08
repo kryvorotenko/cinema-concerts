@@ -19,29 +19,36 @@ components:
         scan_id:
           type: string
           minLength: 1
+          maxLength: 128
+          description: Текст без керівних символів Unicode та символу /; не . або ..; у Location кодується як сегмент URI.
           title: Scan Id
         ticket_id:
           type: string
           minLength: 1
+          maxLength: 128
           title: Ticket Id
         ticket_code:
           anyOf:
           - type: string
             minLength: 1
+            maxLength: 256
           - type: 'null'
           title: Ticket Code
         gate:
           type: string
           minLength: 1
+          maxLength: 128
           title: Gate
         sector_id:
           type: string
           minLength: 1
+          maxLength: 128
           title: Sector Id
         event_time:
           type: string
           format: date-time
           title: Event Time
+      description: Текстові поля не містять керівних символів Unicode.
       type: object
       required:
       - scan_id

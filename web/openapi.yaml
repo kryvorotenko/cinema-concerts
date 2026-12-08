@@ -998,6 +998,7 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+          description: Ім'я без керівних символів Unicode.
     Problem:
       type: object
       required: [type, title, status]
