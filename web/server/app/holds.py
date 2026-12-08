@@ -44,6 +44,20 @@ class HoldCreate(BaseModel):
         default=None, min_length=1, max_length=config.HOLD_MAX_SEATS
     )
 
+    @field_validator("category_id")
+    @classmethod
+    def plain_category_id(cls, value: str) -> str:
+        if any(unicodedata.category(char) in ("Cc", "Cs") for char in value):
+            raise ValueError("category_id must not contain control characters")
+        return value
+
+    @field_validator("seat_ids")
+    @classmethod
+    def plain_seat_ids(cls, values: list[str] | None) -> list[str] | None:
+        if values is not None and any(unicodedata.category(char) in ("Cc", "Cs") for value in values for char in value):
+            raise ValueError("seat_ids must not contain control characters")
+        return values
+
     @model_validator(mode="before")
     @classmethod
     def reject_null_and_multiple_selection_fields(cls, value: Any) -> Any:

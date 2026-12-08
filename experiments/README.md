@@ -9,6 +9,7 @@
 | OpenAPI examples | `python experiments/check_openapi_examples.py` | усі приклади запитів та обов'язкові заголовки |
 | OpenAPI runtime | `python experiments/check_openapi_runtime.py` | коди, media type і схеми реальних HTTP-відповідей |
 | Граничні дані Web/DPC | `docker compose cp experiments/probe_5xx.py api:/tmp/probe_5xx.py` → `docker compose exec -T api python /tmp/probe_5xx.py` | `PATCH /v1/holds/{id}` і `POST /v1/scans`: керівні символи, Unicode ID, повтори та 160 конкурентних запитів без 5xx |
+| Граничні дані інших API | `docker compose cp experiments/probe_api_edges.py api:/tmp/probe_api_edges.py` → `docker compose exec -T api python /tmp/probe_api_edges.py` | вхід, створення броні, курсори, URL, черга очікування, внутрішні маршрути та числові межі |
 | Дані панелі DPC ЛР5 | `python experiments/prepare_dpc_panel.py` | готує однаковий JSONL для batch API та Kafka, очікує фіналізації вікон Spark |
 | Дані звіту DPC ЛР4 | `python experiments/prepare_dpc_report.py` | генерує Parquet та незалежний еталон у спільному томі |
 | DPC ЛР1 під навантаженням | `python experiments/test_dpc_queue_full.py` | окремий потік клієнта вимірює `/health`; API має `WORKERS=1`, `QUEUE_CAPACITY=1`, можна задати `DPC_BASE` і `DPC_LOAD_CLIENTS` |

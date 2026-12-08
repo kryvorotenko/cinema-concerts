@@ -1,9 +1,10 @@
 import asyncio
 import secrets
+import unicodedata
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Cookie, Depends, Header, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import config, db, sessions
 from .passwords import DUMMY_HASH, verify_password
@@ -17,6 +18,13 @@ class Credentials(BaseModel):
 
     login: str = Field(min_length=1, max_length=254)
     password: str = Field(min_length=1, max_length=256)
+
+    @field_validator("login")
+    @classmethod
+    def plain_login(cls, value: str) -> str:
+        if any(unicodedata.category(char) in ("Cc", "Cs") for char in value):
+            raise ValueError("login must not contain control characters")
+        return value
 
 
 def _person(user: dict[str, Any]) -> dict[str, Any]:

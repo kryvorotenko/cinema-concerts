@@ -1,6 +1,7 @@
 import base64
 import binascii
 import json
+import unicodedata
 from datetime import UTC, datetime
 from typing import Any
 
@@ -22,11 +23,14 @@ def encode_cursor(created_at: datetime, row_id: str) -> str:
 
 def decode_cursor(cursor: str) -> tuple[datetime, str]:
     try:
+        if len(cursor) > 512:
+            raise ValueError("cursor too long")
         raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
         data = json.loads(raw)
         moment = datetime.fromisoformat(data["t"])
         row_id = data["i"]
-        if moment.tzinfo is None or not isinstance(row_id, str) or not row_id:
+        if (moment.tzinfo is None or not isinstance(row_id, str) or not 1 <= len(row_id) <= 128
+                or any(unicodedata.category(char) in ("Cc", "Cs") for char in row_id)):
             raise ValueError("bad cursor")
         return moment, row_id
     except (binascii.Error, ValueError, KeyError, TypeError, UnicodeDecodeError) as exc:

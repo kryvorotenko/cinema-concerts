@@ -53,14 +53,28 @@ class ScanInput(BaseModel):
 
 
 class TicketResult(BaseModel):
-    ticket_id: str
-    performance_id: str
+    ticket_id: str = Field(min_length=1, max_length=128)
+    performance_id: str = Field(max_length=128)
     valid: bool
+
+    @field_validator("ticket_id", "performance_id")
+    @classmethod
+    def plain_text(cls, value: str) -> str:
+        if any(unicodedata.category(char) in ("Cc", "Cs") for char in value):
+            raise ValueError("text fields must not contain control characters")
+        return value
 
 
 class AdmissionResult(BaseModel):
-    scan_id: str
+    scan_id: str = Field(min_length=1, max_length=128)
     ticket: TicketResult
+
+    @field_validator("scan_id")
+    @classmethod
+    def plain_scan_id(cls, value: str) -> str:
+        if any(unicodedata.category(char) in ("Cc", "Cs") for char in value):
+            raise ValueError("scan_id must not contain control characters")
+        return value
 
 
 router = APIRouter(prefix="/v1", dependencies=[Depends(auth.require_token)])

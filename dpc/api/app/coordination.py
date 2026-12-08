@@ -1,7 +1,10 @@
 """Fenced assignment of Web-pre-reserved returned seats to DPC waitlist buyers."""
 
+import unicodedata
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from . import auth, db
 from .problems import Problem
@@ -11,27 +14,36 @@ coordinator_router = APIRouter(prefix="/internal/coordinator", dependencies=[Dep
 web_router = APIRouter(prefix="/internal/waitlist", dependencies=[Depends(auth.require_web_reserve_token)], include_in_schema=False)
 
 
+def plain_id(value: str) -> str:
+    if any(unicodedata.category(char) in ("Cc", "Cs") for char in value):
+        raise ValueError("identifiers must not contain control characters")
+    return value
+
+
+Id = Annotated[str, Field(min_length=1, max_length=128), AfterValidator(plain_id)]
+
+
 class WaitlistInput(BaseModel):
-    waitlist_id: str = Field(min_length=1)
-    performance_id: str = Field(min_length=1)
-    buyer_id: str = Field(min_length=1)
+    waitlist_id: Id
+    performance_id: Id
+    buyer_id: Id
 
 
 class ReserveInput(BaseModel):
-    web_reserve_id: str = Field(min_length=1)
-    performance_id: str = Field(min_length=1)
-    seat_id: str = Field(min_length=1)
+    web_reserve_id: Id
+    performance_id: Id
+    seat_id: Id
 
 
 class RegisterInput(BaseModel):
-    owner: str = Field(min_length=1)
-    generation: int = Field(gt=0)
+    owner: Id
+    generation: int = Field(gt=0, le=2**63 - 1)
 
 
 class AssignInput(RegisterInput):
-    assignment_id: str = Field(min_length=1)
-    web_reserve_id: str = Field(min_length=1)
-    waitlist_id: str = Field(min_length=1)
+    assignment_id: Id
+    web_reserve_id: Id
+    waitlist_id: Id
 
 
 @router.post("/waitlist", status_code=201)

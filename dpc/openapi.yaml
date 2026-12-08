@@ -115,15 +115,19 @@ components:
         waitlist_id:
           type: string
           minLength: 1
+          maxLength: 128
           title: Waitlist Id
         performance_id:
           type: string
           minLength: 1
+          maxLength: 128
           title: Performance Id
         buyer_id:
           type: string
           minLength: 1
+          maxLength: 128
           title: Buyer Id
+      description: Ідентифікатори не містять керівних символів Unicode.
       type: object
       required:
       - waitlist_id

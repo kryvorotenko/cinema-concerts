@@ -7,6 +7,7 @@ The log line has the route TEMPLATE (/v1/items/{id}), not the path with ids.
 
 import re
 import time
+import unicodedata
 import uuid
 
 from fastapi import FastAPI, Request, Response
@@ -32,7 +33,10 @@ async def observe(request: Request, call_next: RequestResponseEndpoint) -> Respo
     status = 500
     try:
         try:
-            response = await call_next(request)
+            if any(unicodedata.category(char) in ("Cc", "Cs") for char in request.url.path):
+                response = problems.Problem(404, "not-found", "Resource not found").response(request.url.path)
+            else:
+                response = await call_next(request)
         except Exception as exc:  # noqa: BLE001 - the answer is built here, so it gets the headers below
             response = problems.crash(request, exc)
         status = response.status_code

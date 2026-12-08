@@ -971,6 +971,7 @@ components:
           type: string
           minLength: 1
           maxLength: 254
+          description: Логін без керівних символів Unicode.
         password:
           type: string
           format: password
@@ -1105,6 +1106,7 @@ components:
           type: string
           minLength: 1
           maxLength: 64
+          description: Ідентифікатор без керівних символів Unicode.
         seats:
           type: integer
           minimum: 1
@@ -1118,6 +1120,7 @@ components:
             type: string
             minLength: 1
             maxLength: 100
+            description: Ідентифікатор без керівних символів Unicode.
     Place:
       type: object
       required: [id, row, number]
