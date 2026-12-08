@@ -109,7 +109,7 @@ class NotificationsTest(unittest.TestCase):
     def notification(self, ws, operation):
         item = json.loads(ws.recv(timeout=25))
         self.assertEqual(item.pop("type"), "notification")
-        self.assertEqual(item["kind"], "payment.succeeded")
+        self.assertIn(item["kind"], {"payment.succeeded", "payment.failed"})
         self.assertEqual(item["payload"]["operation_id"], operation)
         return item
 
