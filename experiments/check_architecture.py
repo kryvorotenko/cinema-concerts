@@ -4,7 +4,7 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
+HTTP_METHODS = {"get", "post", "put", "patch", "delete", "websocket"}
 
 
 def is_route(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
@@ -13,7 +13,7 @@ def is_route(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
         and isinstance(decorator.func, ast.Attribute)
         and decorator.func.attr in HTTP_METHODS
         and isinstance(decorator.func.value, ast.Name)
-        and decorator.func.value.id.endswith("router")
+        and (decorator.func.value.id.endswith("router") or decorator.func.value.id == "app")
         for decorator in node.decorator_list
     )
 
@@ -37,7 +37,7 @@ def main() -> None:
                         violations.append(f"{path.relative_to(ROOT)}:{node.lineno} {node.name}")
     if violations:
         raise SystemExit("Direct persistence access in HTTP routes:\n" + "\n".join(violations))
-    print(f"PASS {routes} HTTP routes use services rather than direct persistence calls")
+    print(f"PASS {routes} HTTP/WebSocket routes avoid direct persistence calls")
 
 
 if __name__ == "__main__":

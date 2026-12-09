@@ -1,80 +1,18 @@
-"""DPC LR1 admission: bounded in-process queue and transactional sector effects."""
+"""DPC scan admission, ticket verification and bounded worker runtime."""
 
 import asyncio
 import random
-import re
-import unicodedata
 from contextlib import suppress
-from datetime import datetime, timezone
 
 import httpx
 import ray
-from pydantic import BaseModel, Field, field_validator
-from psycopg.types.json import Jsonb
 
-from . import config, db, metrics
+from . import config, metrics, scan_repository
+from .admission_repository import apply_decision
 from .jsonlog import log
 from .problems import Problem
 from .queueing import AdmissionQueue
-
-
-class ScanInput(BaseModel):
-    scan_id: str = Field(min_length=1, max_length=128)
-    ticket_id: str = Field(min_length=1, max_length=128)
-    ticket_code: str | None = Field(default=None, min_length=1, max_length=256)
-    gate: str = Field(min_length=1, max_length=128)
-    sector_id: str = Field(min_length=1, max_length=128)
-    event_time: datetime
-
-    @field_validator("scan_id", "ticket_id", "ticket_code", "gate", "sector_id")
-    @classmethod
-    def plain_text(cls, value: str | None) -> str | None:
-        if value is not None and any(unicodedata.category(char) in ("Cc", "Cs") for char in value):
-            raise ValueError("text fields must not contain control characters")
-        return value
-
-    @field_validator("scan_id")
-    @classmethod
-    def path_segment(cls, value: str) -> str:
-        if "/" in value or value in (".", ".."):
-            raise ValueError("scan_id must be one URI path segment")
-        return value
-
-    @field_validator("event_time", mode="before")
-    @classmethod
-    def event_time_must_be_text(cls, value: object) -> object:
-        if not isinstance(value, str) or re.fullmatch(
-            r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", value
-        ) is None:
-            raise ValueError("event_time must be an RFC 3339 date-time string with timezone")
-        return value
-
-
-class TicketResult(BaseModel):
-    ticket_id: str = Field(min_length=1, max_length=128)
-    performance_id: str = Field(max_length=128)
-    valid: bool
-
-    @field_validator("ticket_id", "performance_id")
-    @classmethod
-    def plain_text(cls, value: str) -> str:
-        if any(unicodedata.category(char) in ("Cc", "Cs") for char in value):
-            raise ValueError("text fields must not contain control characters")
-        return value
-
-
-class AdmissionResult(BaseModel):
-    scan_id: str = Field(min_length=1, max_length=128)
-    ticket: TicketResult
-
-    @field_validator("scan_id")
-    @classmethod
-    def plain_scan_id(cls, value: str) -> str:
-        if any(unicodedata.category(char) in ("Cc", "Cs") for char in value):
-            raise ValueError("scan_id must not contain control characters")
-        return value
-
-
+from .scan_models import AdmissionResult, ScanInput, TicketResult
 
 
 class Runtime:
@@ -128,12 +66,7 @@ class Runtime:
             except Exception as exc:
                 log("scan.worker_error", scan_id=scan_id, error=type(exc).__name__, worker=number)
                 try:
-                    async with db.connection() as conn:
-                        await conn.execute(
-                            "UPDATE scans SET state='failed', error_code=%s, finished_at=now() WHERE id=%s AND state IN ('queued','processing')",
-                            (type(exc).__name__, scan_id),
-                        )
-                        await conn.commit()
+                    await scan_repository.mark_failed(scan_id, type(exc).__name__)
                 except Exception as persist_error:
                     log("scan.failure_persist_error", scan_id=scan_id, error=type(persist_error).__name__)
             finally:
@@ -148,14 +81,7 @@ async def verify_ticket(row: dict, client: httpx.AsyncClient) -> TicketResult:
     # Slow external check is strictly outside the sector transaction.
     await asyncio.sleep(random.uniform(config.TICKET_CHECK_MIN_MS, config.TICKET_CHECK_MAX_MS) / 1000)
     if config.TICKET_CHECK_MODE == "fixture":
-        async with db.connection() as conn:
-            result = await conn.execute(
-                "SELECT t.id AS ticket_id, b.screening_id AS performance_id,"
-                " (t.status='valid' AND b.status='confirmed') AS valid"
-                " FROM tickets t JOIN bookings b ON b.id=t.booking_id WHERE t.code=%s",
-                (row["ticket_code"],),
-            )
-            ticket = await result.fetchone()
+        ticket = await scan_repository.fixture_ticket(row["ticket_code"])
         return TicketResult(**ticket) if ticket else TicketResult(ticket_id=row["ticket_id"], performance_id="", valid=False)
     response = await client.get(
         f"{config.WEB_API_URL.rstrip('/')}/v1/tickets/{row['ticket_code']}",
@@ -168,10 +94,7 @@ async def verify_ticket(row: dict, client: httpx.AsyncClient) -> TicketResult:
 
 
 async def process(scan_id: str, client: httpx.AsyncClient) -> None:
-    async with db.connection() as conn:
-        async with conn.transaction():
-            result = await conn.execute("UPDATE scans SET state='processing', started_at=now() WHERE id=%s AND state='queued' RETURNING *", (scan_id,))
-            row = await result.fetchone()
+    row = await scan_repository.mark_processing(scan_id)
     if row is None:
         return
     ticket = await verify_ticket(row, client)
@@ -181,12 +104,7 @@ async def process(scan_id: str, client: httpx.AsyncClient) -> None:
 async def process_ray(scan_id: str) -> None:
     from .ray_tasks import scan_task
 
-    async with db.connection() as conn:
-        async with conn.transaction():
-            row = await (await conn.execute(
-                "UPDATE scans SET state='processing', started_at=now() WHERE id=%s AND state='queued' RETURNING *",
-                (scan_id,),
-            )).fetchone()
+    row = await scan_repository.mark_processing(scan_id)
     if row is None:
         return
     # Ray receives only validation inputs. It calls the API to accept the result.
@@ -194,75 +112,10 @@ async def process_ray(scan_id: str) -> None:
     await asyncio.to_thread(ray.get, ref)
 
 
-async def apply_decision(row: dict, ticket: TicketResult) -> dict:
-    async with db.connection() as conn:
-        async with conn.transaction():
-            # The ticket effect key is stable across distinct scan IDs.
-            await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (row["ticket_id"],))
-            previous = await (await conn.execute(
-                "SELECT decision FROM processed_effects WHERE handler='admission' AND effect_key=%s",
-                (row["ticket_id"],),
-            )).fetchone()
-            if previous:
-                decision = previous["decision"]
-            else:
-                unsafe = config.RESOURCE_MODE == "unprotected"
-                if unsafe and not row["sector_id"].startswith("dpc-test-"):
-                    raise RuntimeError("unsafe mode is limited to dpc-test- sectors")
-                query = "SELECT id,screening_id,capacity,inside FROM sectors WHERE id=%s"
-                if not unsafe:
-                    query += " FOR UPDATE"
-                sector = await (await conn.execute(query, (row["sector_id"],))).fetchone()
-                if not sector:
-                    raise RuntimeError("sector disappeared")
-                accepted = (ticket.valid and ticket.ticket_id == row["ticket_id"]
-                            and ticket.performance_id == sector["screening_id"]
-                            and sector["inside"] < sector["capacity"])
-                reason = "accepted" if accepted else (
-                    "invalid_ticket" if not ticket.valid or ticket.ticket_id != row["ticket_id"] else
-                    "wrong_performance" if ticket.performance_id != sector["screening_id"] else "sector_full"
-                )
-                if unsafe:
-                    await asyncio.sleep(0.08)  # explicit race demonstration on isolated fixtures
-                if accepted:
-                    if unsafe:
-                        await conn.execute("UPDATE sectors SET inside=%s WHERE id=%s", (sector["inside"] + 1, sector["id"]))
-                    else:
-                        await conn.execute("UPDATE sectors SET inside=inside+1 WHERE id=%s", (sector["id"],))
-                decision = {"accepted": accepted, "reason": reason, "performance_id": sector["screening_id"], "sector_id": sector["id"]}
-                await conn.execute(
-                    "INSERT INTO processed_effects(handler,effect_key,event_id,decision) VALUES ('admission',%s,%s,%s)",
-                    (row["ticket_id"], row["id"], Jsonb(decision)),
-                )
-                telemetry_event = {
-                    "event_id": f"admission:{row['id']}",
-                    "scan_id": row["id"],
-                    "performance_id": sector["screening_id"],
-                    "ticket_id": row["ticket_id"],
-                    "gate": row["gate"],
-                    "sector_id": sector["id"],
-                    "accepted": accepted,
-                    "kind": "scan",
-                    "event_time": row["event_time"].astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-                }
-                await conn.execute(
-                    """INSERT INTO outbox(id,topic,event_type,aggregate_id,aggregate_version,payload)
-                       VALUES (%s,%s,'admission.decided',%s,1,%s)""",
-                    (telemetry_event["event_id"], config.TOPIC_TICKET_TELEMETRY,
-                     row["gate"], Jsonb(telemetry_event)),
-                )
-            await conn.execute(
-                "UPDATE scans SET state=%s, decision=%s, finished_at=now(), receiver_calls=receiver_calls+1 WHERE id=%s",
-                ("done" if decision["accepted"] else "rejected", Jsonb(decision), row["id"]),
-            )
-            return decision
-
-
 async def accept_ray_result(payload: AdmissionResult):
     if config.EXECUTION != "ray":
         raise Problem(404, "not-found", "Receiver unavailable")
-    async with db.connection() as conn:
-        row = await (await conn.execute("SELECT * FROM scans WHERE id=%s", (payload.scan_id,))).fetchone()
+    row = await scan_repository.get_scan(payload.scan_id)
     if row is None or row["state"] not in ("processing", "done", "rejected"):
         raise Problem(409, "scan-not-processing", "Scan is not processing")
     return await apply_decision(row, payload.ticket)
@@ -276,28 +129,9 @@ async def submit_scan(payload: ScanInput):
     ticket_code = payload.ticket_code or payload.ticket_id
     try:
         with runtime.queue.reserve() as enqueue:
-            async with db.connection() as conn:
-                async with conn.transaction():
-                    sector = await (await conn.execute("SELECT 1 FROM sectors WHERE id=%s", (payload.sector_id,))).fetchone()
-                    if sector is None:
-                        raise Problem(404, "sector-not-found", "Sector not found")
-                    existing = await (await conn.execute("SELECT * FROM scans WHERE id=%s", (payload.scan_id,))).fetchone()
-                    if existing:
-                        same = all(existing[k] == v for k, v in {
-                            "ticket_id": payload.ticket_id, "ticket_code": ticket_code,
-                            "gate": payload.gate, "sector_id": payload.sector_id,
-                            "event_time": payload.event_time.astimezone(timezone.utc),
-                        }.items())
-                        if not same:
-                            raise Problem(409, "scan-id-conflict", "scan_id already has different content")
-                        return {"scan_id": payload.scan_id, "state": existing["state"]}
-                    inserted = await (await conn.execute(
-                        "INSERT INTO scans(id,ticket_id,ticket_code,gate,sector_id,event_time,state) VALUES (%s,%s,%s,%s,%s,%s,'queued') ON CONFLICT (id) DO NOTHING RETURNING id",
-                        (payload.scan_id, payload.ticket_id, ticket_code, payload.gate,
-                         payload.sector_id, payload.event_time),
-                    )).fetchone()
-                    if inserted is None:
-                        raise Problem(409, "scan-id-conflict", "Concurrent scan_id submission; retry identical request")
+            previous_state = await scan_repository.create_or_replay(payload, ticket_code)
+            if previous_state is not None:
+                return {"scan_id": payload.scan_id, "state": previous_state}
             enqueue(payload.scan_id)
     except asyncio.QueueFull:
         runtime.refused += 1
@@ -306,16 +140,14 @@ async def submit_scan(payload: ScanInput):
 
 
 async def get_scan(scan_id: str):
-    async with db.connection() as conn:
-        row = await (await conn.execute("SELECT * FROM scans WHERE id=%s", (scan_id,))).fetchone()
+    row = await scan_repository.get_scan(scan_id)
     if row is None:
         raise Problem(404, "scan-not-found", "Scan not found")
     return row
 
 
 async def get_sector(sector_id: str):
-    async with db.connection() as conn:
-        row = await (await conn.execute("SELECT id,screening_id AS performance_id,capacity,inside FROM sectors WHERE id=%s", (sector_id,))).fetchone()
+    row = await scan_repository.get_sector(sector_id)
     if row is None:
         raise Problem(404, "sector-not-found", "Sector not found")
     row["invariant_ok"] = 0 <= row["inside"] <= row["capacity"]

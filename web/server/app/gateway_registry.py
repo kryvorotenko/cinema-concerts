@@ -35,6 +35,19 @@ async def renew(conn, active):
     return {row["connection_id"] for row in await cursor.fetchall()}
 
 
+async def check_and_renew(active):
+    """Check session validity and renew live gateway leases on one connection."""
+    async with db.connection() as conn:
+        cursor = await conn.execute(
+            "SELECT token_hash FROM sessions WHERE token_hash = ANY(%s) AND expires_at > clock_timestamp()",
+            (list({connection.session_hash for connection in active}),),
+        )
+        valid = {row["token_hash"] for row in await cursor.fetchall()}
+        renewed = await renew(conn, [connection for connection in active
+                                    if connection.session_hash in valid and not connection.closed.is_set()])
+    return valid, renewed
+
+
 async def routes(user_id):
     async with db.connection() as conn:
         cursor = await conn.execute(

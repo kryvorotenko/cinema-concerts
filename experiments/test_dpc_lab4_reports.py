@@ -10,14 +10,14 @@ import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from dpc.api.app import config, problems, reports
+from dpc.api.app import config, problems, reports, reports_repository, reports_service
 from dpc.spark import runner
 
 RUN = "20261123-120000-a1b2c3"
 
 
 def report_job(state: str) -> dict:
-    return {**reports.JOB, "run": RUN, "state": state, "log": []}
+    return {**reports_service.JOB, "run": RUN, "state": state, "log": []}
 
 
 class ReportStatusTests(unittest.TestCase):
@@ -29,7 +29,7 @@ class ReportStatusTests(unittest.TestCase):
         self.addCleanup(self.client.close)
 
     def get_status(self, response: httpx.Response) -> httpx.Response:
-        with patch.object(reports.httpx, "request", return_value=response) as request:
+        with patch.object(reports_service.httpx, "request", return_value=response) as request:
             result = self.client.get("/v1/reports/main")
         request.assert_called_once_with(
             "GET", f"{config.RUNNER_URL.rstrip('/')}/jobs", json=None, timeout=5.0, trust_env=False
@@ -61,7 +61,7 @@ class ReportStatusTests(unittest.TestCase):
             (directory / "_SUCCESS").touch()
             (directory / "part-00000.json").write_text(json.dumps(row) + "\n", encoding="utf-8")
             (Path(folder) / "current.json").write_text(json.dumps({"run": RUN}), encoding="utf-8")
-            with patch.object(reports, "REPORTS_DIR", Path(folder)):
+            with patch.object(reports_repository, "REPORTS_DIR", Path(folder)):
                 response = self.status_for_jobs([report_job("done")])
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"state": "done", "run": RUN, "result": {"rows": [row]}})
@@ -96,11 +96,11 @@ class RunnerArgumentsTests(unittest.TestCase):
         store = runner.JobStore()
         jobs_dir = Path(runner.__file__).with_name("jobs")
         with patch.object(runner, "JOBS_DIR", jobs_dir), patch.object(runner.threading, "Thread") as thread:
-            job = store.start(reports.JOB["script"], reports.JOB["args"], [])
+            job = store.start(reports_service.JOB["script"], reports_service.JOB["args"], [])
         _, command = thread.call_args.kwargs["args"]
-        output = reports.JOB["args"][reports.JOB["args"].index("--out") + 1]
+        output = reports_service.JOB["args"][reports_service.JOB["args"].index("--out") + 1]
         self.assertIn("{run}", output)
-        self.assertEqual(store.all()[0]["args"], reports.JOB["args"])
+        self.assertEqual(store.all()[0]["args"], reports_service.JOB["args"])
         self.assertIn(output, store.all()[0]["args"])
         self.assertIn(output.replace("{run}", job["run"]), command)
         self.assertNotIn(output, command)

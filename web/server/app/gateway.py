@@ -115,14 +115,7 @@ async def _watch_sessions() -> None:
         if not active:
             continue
         try:
-            async with db.connection() as conn:
-                cursor = await conn.execute(
-                    "SELECT token_hash FROM sessions WHERE token_hash = ANY(%s) AND expires_at > clock_timestamp()",
-                    (list({connection.session_hash for connection in active}),),
-                )
-                valid = {row["token_hash"] for row in await cursor.fetchall()}
-                renewed = await gateway_registry.renew(conn, [connection for connection in active
-                                                            if connection.session_hash in valid and not connection.closed.is_set()])
+            valid, renewed = await gateway_registry.check_and_renew(active)
         except (psycopg.Error, OSError) as exc:
             log("gateway.session_check_error", error=type(exc).__name__)
             for connection in active:

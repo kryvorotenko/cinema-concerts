@@ -38,7 +38,11 @@ HTTP-маршрути у `web/server/app/` і `dpc/api/app/` приймають 
 відповідають за предметні перевірки й межі транзакцій; повторно вживані
 запити до PostgreSQL винесено в модулі репозиторіїв. Наприклад, каталог проходить через
 `catalog.py` → `catalog_service.py` → `catalog_repository.py`, а панель DPC —
-через `panel.py` → `panel_service.py` → `panel_repository.py`. Воркер, Spark і
+через `panel.py` → `panel_service.py` → `panel_repository.py`. Сканування
+розділене між `scans.py`, `scan_service.py` і репозиторіями стану та ефектів;
+Spark-звіт — між `reports.py`, `reports_service.py` і `reports_repository.py`.
+Платіжний воркер виконує зовнішній виклик між двома транзакціями
+`payment_worker_repository.py`. Воркер, Spark і
 координатори є окремими процесами в тому самому Compose-проєкті.
 
 Цей README задає спільний порядок запуску та пояснює зв'язок курсів:
