@@ -34,7 +34,7 @@ def wait(read, acceptable, seconds=45):
     raise AssertionError(f"Timed out: {response.status_code} {response.text}")
 
 
-def main():
+def run_once() -> bool:
     suffix = uuid4().hex
     buyer_one, buyer_two = "e2e-buyer-" + suffix, "e2e-buyer-second-" + suffix
     performance, category, only_seat = "e2e-show-" + suffix, "e2e-category-" + suffix, "e2e-seat-" + suffix
@@ -63,6 +63,9 @@ def main():
         operation = payment.json()["id"]
         final = wait(lambda: web.get(f"/v1/operations/{operation}", headers={"Cookie": alice}),
                      lambda r: r.status_code == 200 and r.json()["status"] in ("succeeded", "failed"), 90)
+        if final.json()["status"] == "failed" and final.json()["result"].get("status") == "rejected":
+            print(f"Payment simulator declined {operation}; retrying with a new isolated fixture")
+            return False
         assert final.json()["status"] == "succeeded", final.text
         ticket = sql(f"SELECT id FROM tickets WHERE booking_id='{booking_id}'")
         assert ticket
@@ -109,6 +112,14 @@ def main():
         assert sql(f"SELECT seat_id FROM booking_seats WHERE booking_id='{second['booking_id']}'") == seat
         assert int(sql(f"SELECT available FROM seat_categories WHERE id='{category}'")) == available
         print(f"PASS source={ticket} reserve={reserve} assignment={result['assignment_id']} target={result['ticket_id']} seat={seat}")
+        return True
+
+
+def main() -> None:
+    for _ in range(10):
+        if run_once():
+            return
+    raise AssertionError("Payment simulator declined ten independent attempts")
 
 
 if __name__ == "__main__":
