@@ -1,4 +1,3 @@
-import asyncio
 import secrets
 import unicodedata
 from typing import Annotated, Any
@@ -6,8 +5,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Cookie, Depends, Header, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from . import config, db, sessions
-from .passwords import DUMMY_HASH, verify_password
+from . import auth_service, config
 from .problems import Problem
 
 router = APIRouter(tags=["auth"])
@@ -42,8 +40,7 @@ async def session_token(session: Annotated[str | None, Cookie(alias=config.SESSI
 
 
 async def current_user(token: Annotated[str, Depends(session_token)]) -> dict[str, Any]:
-    async with db.connection() as conn:
-        user = await sessions.user_of(conn, token)
+    user = await auth_service.current_user(token)
     if user is None:
         raise _unauthenticated("The session is unknown or has expired")
     return user
@@ -63,19 +60,7 @@ async def service_caller(authorization: str | None = Header(default=None)) -> No
 
 @router.post("/v1/auth/login")
 async def login(body: Credentials, response: Response) -> dict[str, Any]:
-    async with db.connection() as conn:
-        cur = await conn.execute(
-            "SELECT id, email, display_name, role, password_hash FROM users WHERE lower(email) = lower(%s)",
-            (body.login,),
-        )
-        user = await cur.fetchone()
-    stored = user["password_hash"] if user else DUMMY_HASH
-    valid = await asyncio.to_thread(verify_password, body.password, stored)
-    if user is None or not valid:
-        raise Problem(401, "invalid-credentials", "Invalid login or password")
-
-    async with db.connection() as conn, conn.transaction():
-        token, _ = await sessions.create(conn, user["id"])
+    user, token = await auth_service.login(body.login, body.password)
     response.set_cookie(
         config.SESSION_COOKIE,
         token,
@@ -95,8 +80,7 @@ async def logout(
     token: Annotated[str, Depends(session_token)],
     user: Annotated[dict[str, Any], Depends(current_user)],
 ) -> None:
-    async with db.connection() as conn:
-        await sessions.delete(conn, token)
+    await auth_service.logout(token)
     response.delete_cookie(config.SESSION_COOKIE, path="/", httponly=True, samesite="lax", secure=config.COOKIE_SECURE)
 
 

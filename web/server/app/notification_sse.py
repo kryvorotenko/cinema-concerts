@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import StreamingResponse
 
-from . import config, db, notification_feed, sessions
+from . import auth_service, config, notification_feed
 from .auth import current_user, session_token
 from .problems import Problem
 
@@ -30,10 +30,9 @@ async def stream(
         idle = 0
         yield ": connected\n\n"
         while True:
-            async with db.connection() as conn:
-                if await sessions.user_of(conn, token) is None:
-                    yield "event: session-ended\ndata: {}\n\n"
-                    return
+            if await auth_service.current_user(token) is None:
+                yield "event: session-ended\ndata: {}\n\n"
+                return
             try:
                 items = await notification_feed.page(user["id"], position, 2**63 - 1)
             except Problem as exc:

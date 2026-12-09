@@ -1,7 +1,7 @@
 [project]
 name = "project-server"
 version = "0.1.0"
-description = "Server skeleton of the Web course project: plumbing only, the lab items are yours"
+description = "C01 Web ticket sales, payments and notifications service"
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.149.0",

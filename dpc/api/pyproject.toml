@@ -1,7 +1,7 @@
 [project]
 name = "project-api"
 version = "0.1.0"
-description = "Skeleton of the api service of the DPC course project: plumbing only, the lab items are yours"
+description = "C01 DPC admission, analytics and waitlist coordination API"
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.149.0",

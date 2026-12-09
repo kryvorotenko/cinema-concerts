@@ -5,6 +5,7 @@
 | Загальна перевірка | Команда | Що перевіряє |
 |---|---|---|
 | Базова конфігурація | `python experiments/check_foundation.py` | спільний Compose, міграції, порти, топіки та схеми |
+| Шари застосунку | `python experiments/check_architecture.py` | HTTP-маршрути Web/DPC не виконують SQL і не відкривають з'єднання напряму |
 | Інтеграційний сценарій | `python experiments/check_teacher_scenario.py` | Web-квиток → DPC admission, повторний запуск і сектор |
 | OpenAPI examples | `python experiments/check_openapi_examples.py` | усі приклади запитів та обов'язкові заголовки |
 | OpenAPI runtime | `python experiments/check_openapi_runtime.py` | коди, media type і схеми реальних HTTP-відповідей |

@@ -31,6 +31,23 @@ Compose автоматично застосовує міграції, запов
 | `docs/contracts/` | Контракт команди: таблиці, топіки, порти й запуск |
 | `docs/knowledge/`, `AGENTS.md` | Збережені вимоги методичок і розподіл роботи |
 
+## Шари застосунку та матеріали захисту
+
+HTTP-маршрути у `web/server/app/` і `dpc/api/app/` приймають запит,
+застосовують залежності авторизації та передають дію сервісу. Сервіси
+відповідають за предметні перевірки й межі транзакцій; повторно вживані
+запити до PostgreSQL винесено в модулі репозиторіїв. Наприклад, каталог проходить через
+`catalog.py` → `catalog_service.py` → `catalog_repository.py`, а панель DPC —
+через `panel.py` → `panel_service.py` → `panel_repository.py`. Воркер, Spark і
+координатори є окремими процесами в тому самому Compose-проєкті.
+
+Цей README задає спільний порядок запуску та пояснює зв'язок курсів:
+Web випускає білет, DPC погашає його, публікує подію входу й формує аналітику.
+Предметні контракти розміщені в `docs/contracts/`; результати дослідів Spark
+і Streaming — у [DPC ЛР4](dpc/docs/LAB4.md) та [DPC ЛР5](dpc/docs/LAB5.md).
+Основні матеріали захисту ведемо українською; `docs/knowledge/` зберігає
+робочі витяги з методичок і не є лабораторним звітом.
+
 ## Перевірка спільного проєкту
 
 Усі Web і DPC компоненти працюють як один проєкт на спільному Compose-стеку. Після
@@ -39,6 +56,7 @@ Compose автоматично застосовує міграції, запов
 ```powershell
 python -m pip install -r requirements-checks.txt
 python experiments/check_foundation.py
+python experiments/check_architecture.py
 python experiments/check_teacher_scenario.py
 python experiments/check_openapi_examples.py
 python experiments/check_openapi_runtime.py
@@ -114,23 +132,19 @@ docker compose run --rm migrate
 
 SQL-перевірка відкочує свої тестові дані. Розподіл лабораторних: [TEAM.md](docs/knowledge/TEAM.md); походження каркасів: [UPSTREAM.md](docs/UPSTREAM.md). Вихідні матеріали Andrii Kovtunenko — MIT, оригінальні LICENSE збережено.
 
-## DPC ЛР6
-
-Два координатори використовують etcd lease до 5 с і реєструють покоління на ресурсі призначень. API атомарно перевіряє fencing generation, призначає заздалегідь зарезервоване Web повернене місце покупцю черги та пише history. Локальний дослід показав failover і відхилення старого покоління; живий Web reserve → DPC assignment → Web ticket перевірено двічі на одному місці. [Контракт](docs/contracts/DPC-LR6.md).
-
-## DPC ЛР3
-
-`EXECUTION=ray` передає прийняті scans у Ray tasks; task перевіряє квиток, а API приємник атомарно змінює сектор і записує рішення за `ticket_id`. Одноразовий fault `after_effect_before_ack` показав два виклики приємника й один ефект. [Контракт і команди](docs/contracts/DPC-LR3.md).
-
-## DPC ЛР2
-
-`POST /v1/compute` обчислює очікувану кількість проходів за моделлю `λ(t)=120·t·exp(-t/30)`, `0≤t≤90` хв. Параметри: `a`, `b`, `n`, `workers`, `method`, `order`; для досліду гранулярності також `chunks_per_worker`. `sum_mode=none|lock|local` відтворює О2.4 через HTTP. Підтримуються пари `midpoint/2` і `simpson/4`. Відповідь містить `value`, аналітичний `reference`, абсолютну `error`, `time_s`/`wall_s` та `workers`. CPU розрахунок виконується окремими процесами. [Контракт і відтворення](docs/contracts/DPC-LR2.md).
-
 ## DPC ЛР1
 
 API приймає `POST /v1/scans` із Bearer-токеном, повертає 202 та виконує перевірку білета у пулі `WORKERS`. `GET /v1/scans/{scan_id}` показує `queued`, `processing`, `done`, `rejected` або `failed`; `GET /v1/sector/{sector_id}` показує місткість і кількість усередині. Повна черга повертає 429 з `Retry-After: 1`. Ключ погашення — `ticket_id`, тому інший `scan_id` для вже перевіреного білета повертає збережене рішення.
 
 Типовий `TICKET_CHECK_MODE=web` звертається до `GET /v1/tickets/{code}` Web-сервісу; передається `ticket_id`, якщо окремий `ticket_code` не задано. Для ізольованих дослідів є `TICKET_CHECK_MODE=fixture`, який читає лише підготовлені білети з БД. Вимоги до відповіді Web та команди дослідів: [DPC LR1](docs/contracts/DPC-LR1.md). Режим `RESOURCE_MODE=unprotected` дозволений лише разом із fixture і тільки для `dpc-test-` секторів.
+
+## DPC ЛР2
+
+`POST /v1/compute` обчислює очікувану кількість проходів за моделлю `λ(t)=120·t·exp(-t/30)`, `0≤t≤90` хв. Параметри: `a`, `b`, `n`, `workers`, `method`, `order`; для досліду гранулярності також `chunks_per_worker`. `sum_mode=none|lock|local` відтворює О2.4 через HTTP. Підтримуються пари `midpoint/2` і `simpson/4`. Відповідь містить `value`, аналітичний `reference`, абсолютну `error`, `time_s`/`wall_s` та `workers`. CPU розрахунок виконується окремими процесами. [Контракт і відтворення](docs/contracts/DPC-LR2.md).
+
+## DPC ЛР3
+
+`EXECUTION=ray` передає прийняті scans у Ray tasks; task перевіряє квиток, а API приємник атомарно змінює сектор і записує рішення за `ticket_id`. Одноразовий fault `after_effect_before_ack` показав два виклики приємника й один ефект. [Контракт і команди](docs/contracts/DPC-LR3.md).
 
 ## DPC ЛР4–5 та спільний E2E
 
@@ -139,4 +153,8 @@ Structured Streaming ЛР5 читає `ticket-telemetry`, рахує прийн�
 по хвилинних вікнах і зберігає фіналізовані результати. Рішення живого DPC
 сканування записується в той самий outbox, звідки publisher передає його до
 Kafka. [ЛР4](dpc/docs/LAB4.md), [ЛР5](dpc/docs/LAB5.md).
+
+## DPC ЛР6
+
+Два координатори використовують etcd lease до 5 с і реєструють покоління на ресурсі призначень. API атомарно перевіряє fencing generation, призначає заздалегідь зарезервоване Web повернене місце покупцю черги та пише history. Локальний дослід показав failover і відхилення старого покоління; живий Web reserve → DPC assignment → Web ticket перевірено двічі на одному місці. [Контракт](docs/contracts/DPC-LR6.md).
 
