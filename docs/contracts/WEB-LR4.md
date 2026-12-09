@@ -27,10 +27,12 @@
 
 Основні перевірки — `experiments/test_web_lr4.py`: авторизація, ідемпотентність, завершення операції, відмова симулятора та відновлення після контрольованих збоїв. Сценарій створення бронювання через HTTP залежить від інтеграції з Web ЛР3.
 
-Для перевірки траси задайте `OTEL_ENABLED=on` перед запуском ізольованого стенда, додайте до команди `up` профіль `--profile monitoring` і сервіси `otel-collector jaeger`, а до команди тестів — `--jaeger http://localhost:16686`. Тест перевіряє зв'язки між усіма етапами однієї оплати. Для перевірки карантину залиште стандартні `PAYMENT_MAX_ATTEMPTS=3` і `PAYMENT_RETRY_SECONDS=3`.
+Для перевірки траси задайте `OTEL_ENABLED=on` перед запуском спільного Compose-проєкту з профілем `monitoring`, а до команди тестів додайте `--jaeger http://localhost:16686`. Тест перевіряє зв'язки між усіма етапами однієї оплати. Для перевірки карантину залиште стандартні `PAYMENT_MAX_ATTEMPTS=3` і `PAYMENT_RETRY_SECONDS=3`.
 
-У PostgreSQL запит `SELECT delivery_id, attempts, reason FROM payment_delivery WHERE quarantined_at IS NOT NULL;` покаже карантин. Після усунення причини збою запустіть `docker compose -p yulia-lab4-verify --profile async exec -T worker python -m app.payment_delivery <event_id>`. Воркер отримає збережене повідомлення з початковим ID і новим лімітом спроб.
+Сценарії, які очікують успішне списання, відтворюються з `SIM_REJECT_SHARE=0` і `SIM_ERROR_SHARE=0` для `external-sim`. Звичайні значення `0.2` і `0.05` перевіряють випадкову відмову та тимчасову помилку; після контрольованих тестів поверніть їх. За тривалої недоступності воркер карантинує подію після третьої спроби, а повтор після відновлення виконується з тим самим `event_id`.
 
-Під час синхронізації з ЛР5 застосуйте міграцію `025_web_payment_delivery.sql` та оновіть Worker, Publisher і AsyncAPI. Збережіть в AsyncAPI обидві групи gateway. Ключ Kafka, JSON сповіщення та інтерфейс клієнта залишаються сумісними.
+У PostgreSQL запит `SELECT delivery_id, attempts, reason FROM payment_delivery WHERE quarantined_at IS NOT NULL;` покаже карантин. Після усунення причини збою запустіть з кореня `docker compose --profile async exec -T worker python -m app.payment_delivery <event_id>`. Воркер отримає збережене повідомлення з початковим ID і новим лімітом спроб.
+
+Міграція `025_web_payment_delivery.sql`, Worker, Publisher і AsyncAPI вже входять до спільного Compose-проєкту. AsyncAPI описує обидві групи gateway; ключ Kafka та JSON сповіщення узгоджені з ЛР5.
 
 Корисні файли: [OpenAPI платежів](../../web/openapi.payments.yaml), [AsyncAPI](../../web/asyncapi.yaml), [сторінка оплати](../../web/client/payments.html), [тести](../../experiments/test_web_lr4.py).

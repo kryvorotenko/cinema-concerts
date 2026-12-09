@@ -209,23 +209,23 @@ asyncio.run(replay())
         booking = self.booking("retry")
         status, _, _ = request(settings.sim, "/admin/unavailable?seconds=30", method="POST")
         self.assertEqual(status, 200)
-        operation, location = self.start(booking, uuid4().hex)
-        _, headers, running = self.wait_for(lambda: self.operation(location), lambda res: res[2]["status"] == "running")
-        self.assertEqual(running["version"], 2)
-        self.assertGreater(int(headers["Retry-After"]), 0)
-        terminal = self.wait_for(lambda: self.operation(location),
-                                 lambda res: res[0] == 200 and res[2]["status"] in {"succeeded", "failed"})[2]
-        self.assertEqual(terminal["version"], 3)
-        if terminal["status"] == "failed":
-            self.assertEqual(terminal["result"]["reason"], "payment declined")
-        expected_effects = 1 if terminal["status"] == "succeeded" else 0
-        self.assertEqual(self.effects(operation)["effects"], expected_effects)
-        expected_tickets = str(expected_effects)
-        self.assertEqual(self.outcome_counts(booking, operation), f"{expected_tickets}|1|3|1")
-        event_id = self.payment_event_id(operation)
-        logs = self.compose("logs", "--no-color", "worker")
-        self.assertTrue(any(event_id in line and "payment provider temporarily unavailable" in line
-                            for line in logs.splitlines()))
+        try:
+            operation, location = self.start(booking, uuid4().hex)
+            _, headers, running = self.wait_for(lambda: self.operation(location), lambda res: res[2]["status"] == "running")
+            self.assertEqual(running["version"], 2)
+            self.assertGreater(int(headers["Retry-After"]), 0)
+            event_id = self.payment_event_id(operation)
+            state = lambda: self.sql(f"SELECT attempts, quarantined_at IS NOT NULL FROM payment_delivery "
+                                     f"WHERE delivery_id = '{event_id}';")
+            self.assertEqual(self.wait_for(state, lambda row: row == "3|t"), "3|t")
+            self.assertEqual(self.operation(location)[2]["status"], "running")
+            self.assertEqual(self.effects(operation)["effects"], 0)
+        finally:
+            request(settings.sim, "/admin/unavailable?seconds=0", method="POST")
+        self.compose("exec", "-T", "worker", "python", "-m", "app.payment_delivery", event_id)
+        self.final_state(location, "succeeded")
+        self.assertEqual(self.effects(operation)["effects"], 1)
+        self.assertEqual(self.outcome_counts(booking, operation), "1|1|3|1")
 
     def payment_event_id(self, operation):
         return self.sql(f"SELECT id FROM outbox WHERE event_type = 'payment.requested' "
@@ -245,7 +245,7 @@ asyncio.run(replay())
             self.wait_for(state, lambda row: row.startswith("1|f|"))
             self.compose("restart", "worker")
             row = self.wait_for(state, lambda row: "|t|" in row)
-            self.assertEqual(row, "3|t|RuntimeError: payment provider temporarily unavailable")
+            self.assertEqual(row, "3|t|TransientDeliveryError: payment provider temporarily unavailable")
             self.assertEqual(self.operation(location)[2]["status"], "running")
             self.assertEqual(self.effects(operation)["effects"], 0)
             self.assertEqual(self.outcome_counts(booking, operation), "0|0|1|0")
@@ -270,7 +270,7 @@ asyncio.run(replay())
                 return self.sql(f"SELECT attempts, quarantined_at IS NOT NULL, reason "
                                 f"FROM payment_delivery WHERE delivery_id = '{event_id}';")
 
-            self.wait_for(state, lambda row: row == "2|f|RuntimeError: payment provider temporarily unavailable")
+            self.wait_for(state, lambda row: row == "2|f|TransientDeliveryError: payment provider temporarily unavailable")
         finally:
             request(settings.sim, "/admin/unavailable?seconds=0", method="POST")
         self.assertEqual(self.wait_for(state, lambda row: "|t|" in row), "3|t|attempt interrupted")

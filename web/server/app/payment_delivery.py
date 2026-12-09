@@ -61,6 +61,14 @@ async def process(record, handler, handle):
         if state["quarantined_at"] is not None:
             return
 
+        if state["attempts"] >= config.PAYMENT_MAX_ATTEMPTS:
+            await conn.execute(
+                "UPDATE payment_delivery SET quarantined_at = clock_timestamp() WHERE delivery_id = %s",
+                (delivery_id,),
+            )
+            log("payment.quarantined", event_id=delivery_id)
+            return
+
         delay = config.PAYMENT_RETRY_SECONDS if state["reason"] == "attempt interrupted" else 0
         await asyncio.sleep(max(delay, float(state["wait_seconds"])))
         attempt = state["attempts"]
@@ -85,7 +93,7 @@ async def process(record, handler, handle):
                     """, (reason, config.PAYMENT_RETRY_SECONDS, delivery_id),
                 )
                 log("payment.retry_failed", event_id=delivery_id, attempt=attempt, reason=reason)
-                if isinstance(exc, TransientDeliveryError) or attempt < config.PAYMENT_MAX_ATTEMPTS:
+                if attempt < config.PAYMENT_MAX_ATTEMPTS:
                     await asyncio.sleep(config.PAYMENT_RETRY_SECONDS)
                     continue
                 break
