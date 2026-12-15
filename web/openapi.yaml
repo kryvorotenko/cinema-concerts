@@ -1147,8 +1147,17 @@ components:
           type: boolean
     Hold:
       type: object
+      description: Утримання власника; ticket містить випущений квиток або null до випуску.
       required: [id, performance_id, category_id, seats, holder_name, status, version, created_at, expires_at, total]
       properties:
+        ticket:
+          type: [object, "null"]
+          description: Квиток цього утримання, доступний лише його власнику; null до випуску.
+          required: [id, code, status]
+          properties:
+            id: {type: string}
+            code: {type: string}
+            status: {type: string, enum: [valid, refunded, cancelled]}
         id:
           type: string
         performance_id:

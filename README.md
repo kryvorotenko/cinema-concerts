@@ -90,11 +90,26 @@ python experiments/prepare_dpc_panel.py
 
 ## Web ЛР1
 
+Відповіді списку й читання утримань містять `ticket: {id, code, status}` або
+`null`, якщо квиток ще не випущено. Клієнт показує ці дані в колонці «Квиток»;
+для DPC сканування використовується `ticket.id`. Доступ залишається лише власнику
+утримання. Зміна адитивна, міграція не потрібна.
+Жива перевірка: 20 записів списку та їх читання відповідають OpenAPI;
+`bk-demo-1` повертає `tkt-demo-1`, невипущені квитки — `null`, читання
+утримання Аліси від імені Боба повертає 404.
+
 Каталог і утримання місць: `GET /v1/events` (виконання; `id` = `performance_id`), `GET /v1/events/{id}/categories`, `POST /v1/holds` (201 + Location, одна транзакція, 10 хвилин), `GET /v1/holds` (курсор), `GET /v1/holds/{id}`; для DPC — `GET /v1/tickets/{code}` (код або `ticket_id`) із Bearer `WEB_API_TOKEN`. У ЛР1–ЛР2 користувач задавався заголовком `X-User-Id` (`usr-alice`, `usr-bob`, `usr-staff`, міграція `020_web_demo_seed.sql`); з ЛР3 його замінює вхід за паролем. Контракт: [web/openapi.yaml](web/openapi.yaml); модель, стани й інваріанти: [docs/contracts/WEB-LR1.md](docs/contracts/WEB-LR1.md).
 
 Клієнт: `python -m http.server 8081 --bind 127.0.0.1 --directory web/client`, відкрити http://localhost:8081.
 
 ## Web ЛР2
+
+Клієнт блокує повторне створення утримання до завершення запиту й оновлення списків.
+За невідомого результату дозволено повтор лише зі збереженим ключем.
+Перевірено `node experiments/test_web_hold_clicks.mjs` (подвійне натискання та
+невідомий результат) і `node experiments/test_web_lr2_client.mjs` (9 перевірок повторів).
+Перевірка подвійного натискання виконує клієнтський обробник із підставленим API;
+це не перевірка браузера або живого сервера.
 
 Ідемпотентність і інваріант під конкуренцією: атомарне зменшення залишку, заголовок `Idempotency-Key` для `POST /v1/holds` (повтор повертає збережену відповідь із `Idempotent-Replayed: true`), 409 `request-in-progress`, 503 `overloaded`, точка відмови після commit і клієнтський повтор із тим самим ключем. Міграція `021_web_idempotency.sql`. Контракт і рішення: [docs/contracts/WEB-LR2.md](docs/contracts/WEB-LR2.md).
 

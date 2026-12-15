@@ -61,7 +61,7 @@
         <legend>Мої утримання</legend>
         <button id="reload">Оновити</button>
         <table>
-            <thead><tr><th>Id</th><th>Категорія</th><th>Місць</th><th>Місця</th><th>Статус</th><th>До</th><th>Сума</th></tr></thead>
+            <thead><tr><th>Id</th><th>Категорія</th><th>Місць</th><th>Місця</th><th>Статус</th><th>Квиток (ID / код / статус)</th><th>До</th><th>Сума</th></tr></thead>
             <tbody id="holds"></tbody>
         </table>
         <p id="count" class="muted"></p>
@@ -168,6 +168,8 @@
                 const cellActions = row.insertCell();
                 const button = document.createElement("button");
                 button.textContent = "Утримати";
+                button.dataset.holdAction = "";
+                button.disabled = holdBusy || pending !== null;
                 button.onclick = () => hold({category_id: c.id, seats: Number(seats.value)}, crypto.randomUUID());
                 cellActions.appendChild(button);
                 if (explicitSeats) {
@@ -180,39 +182,55 @@
         }
 
         let pending = null;
+        let holdBusy = false;
+
+        function updateHoldActions() {
+            document.querySelectorAll("[data-hold-action], #holdChosen").forEach((button) => {
+                button.disabled = holdBusy || pending !== null;
+            });
+            $("retry").disabled = holdBusy;
+        }
 
         async function hold(body, key) {
+            if (holdBusy || (pending && key !== pending.key)) return;
+            holdBusy = true;
+            updateHoldActions();
             try {
-                const reply = await callIdempotent("POST", "/v1/holds", {
-                    body,
-                    key,
-                    onRetry: ({attempt, delay, error}) =>
-                        show(`Спроба ${attempt}: ${error.message}. Повтор через ${Math.round(delay)} мс з тим самим ключем`),
-                });
-                pending = null;
-                $("retry").hidden = true;
-                show({
-                    status: reply.status,
-                    location: reply.headers.get("location"),
-                    replayed: reply.headers.get("idempotent-replayed") === "true",
-                    attempts: reply.attempts,
-                    key: reply.key,
-                    body: reply.data,
-                });
-            } catch (error) {
-                if (error instanceof OutcomeUnknown) {
-                    pending = {body, key: error.key};
-                    $("retry").hidden = false;
-                    show(
-                        `Результат невідомий: запит міг виконатися, відповіді немає. Ключ ${error.key}. ` +
-                            "Натисніть «Повторити з тим самим ключем»: утримання не задвоїться.",
-                        true,
-                    );
-                } else {
-                    report(error);
+                try {
+                    const reply = await callIdempotent("POST", "/v1/holds", {
+                        body,
+                        key,
+                        onRetry: ({attempt, delay, error}) =>
+                            show(`Спроба ${attempt}: ${error.message}. Повтор через ${Math.round(delay)} мс з тим самим ключем`),
+                    });
+                    pending = null;
+                    $("retry").hidden = true;
+                    show({
+                        status: reply.status,
+                        location: reply.headers.get("location"),
+                        replayed: reply.headers.get("idempotent-replayed") === "true",
+                        attempts: reply.attempts,
+                        key: reply.key,
+                        body: reply.data,
+                    });
+                } catch (error) {
+                    if (error instanceof OutcomeUnknown) {
+                        pending = {body, key: error.key};
+                        $("retry").hidden = false;
+                        show(
+                            `Результат невідомий: запит міг виконатися, відповіді немає. Ключ ${error.key}. ` +
+                                "Натисніть «Повторити з тим самим ключем»: утримання не задвоїться.",
+                            true,
+                        );
+                    } else {
+                        report(error);
+                    }
                 }
+                await Promise.all([loadCategories(), loadHolds(), drawSeatMap()]).catch(report);
+            } finally {
+                holdBusy = false;
+                updateHoldActions();
             }
-            await Promise.all([loadCategories(), loadHolds(), drawSeatMap()]).catch(report);
         }
 
         async function loadHolds() {
@@ -226,6 +244,7 @@
                 cell(row, h.seats);
                 cell(row, (h.places ?? []).map((p) => `${p.row}${p.number}`).join(", "));
                 cell(row, h.status);
+                cell(row, h.ticket ? `${h.ticket.id} / ${h.ticket.code} / ${h.ticket.status}` : "Ще не випущено");
                 cell(row, h.status === "held" ? when(h.expires_at) : "");
                 cell(row, money(h.total));
             }
@@ -288,6 +307,7 @@
         $("openSales").onclick = attempt(() => call("POST", categoryUrl("open-sales")));
         $("retry").onclick = () => pending && hold(pending.body, pending.key);
         $("holdChosen").onclick = () => {
+            if (holdBusy || pending) return;
             if (!chosen.size) return show("Спершу оберіть місця на схемі", true);
             const ids = [...chosen];
             chosen = new Set();

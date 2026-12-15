@@ -86,8 +86,10 @@ class HoldCreate(BaseModel):
 
 _HOLD_SELECT = """
     SELECT b.id, b.screening_id, b.category_id, b.seats, b.holder_name, b.status, b.version,
-           b.created_at, b.hold_expires_at, c.price_minor, c.currency
+           b.created_at, b.hold_expires_at, c.price_minor, c.currency,
+           t.id AS ticket_id, t.code AS ticket_code, t.status AS ticket_status
     FROM bookings b JOIN seat_categories c ON c.id = b.category_id
+    LEFT JOIN tickets t ON t.booking_id = b.id
 """
 
 
@@ -103,6 +105,11 @@ def _view(row: dict[str, Any], places: list[dict[str, Any]] | None = None) -> di
         "created_at": iso(row["created_at"]),
         "expires_at": iso(row["hold_expires_at"]),
         "total": money(row["seats"] * row["price_minor"], row["currency"]),
+        "ticket": {
+            "id": row["ticket_id"],
+            "code": row["ticket_code"],
+            "status": row["ticket_status"],
+        } if row["ticket_id"] is not None else None,
     }
     if places is not None:
         view["places"] = places
