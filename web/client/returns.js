@@ -48,7 +48,7 @@ bind("returnForm", "returnResult", async data => {
     const {data: result} = await call("POST", `/v1/staff/tickets/${encodeURIComponent(ticket)}/return`);
     $("reserveForm").elements.reserve.value = result.web_reserve_id;
     $("returnDetails").textContent = JSON.stringify(result, null, 2);
-    show("returnResult", `Квиток повернено. Місце передано в чергу очікування.\nРезерв: ${result.web_reserve_id}`, "success");
+    show("returnResult", `Повернення завершено. Резерв передано до черги очікування.\nID резерву: ${result.web_reserve_id}`, "success");
     $("returnForm").elements.confirm.checked = false;
 });
 bind("reserveForm", "reserveResult", async (data, action) => {

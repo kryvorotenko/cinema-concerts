@@ -1,4 +1,4 @@
-"""Спільний DPC API: сканування, обчислення, звіти, панель та координація."""
+"""Спільний DPC API: сканування, розклад, сектори, обчислення, звіти, панель та координація."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager

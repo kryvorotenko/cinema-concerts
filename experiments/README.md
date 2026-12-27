@@ -12,7 +12,7 @@
 | Граничні дані Web/DPC | `docker compose cp experiments/probe_5xx.py api:/tmp/probe_5xx.py` → `docker compose exec -T api python /tmp/probe_5xx.py` | `PATCH /v1/holds/{id}` і `POST /v1/scans`: керівні символи, Unicode ID, повтори та 160 конкурентних запитів без 5xx |
 | Граничні дані інших API | `docker compose cp experiments/probe_api_edges.py api:/tmp/probe_api_edges.py` → `docker compose exec -T api python /tmp/probe_api_edges.py` | вхід, створення броні, курсори, URL, черга очікування, внутрішні маршрути та числові межі |
 | Дані панелі DPC ЛР5 | `python experiments/prepare_dpc_panel.py` | готує однаковий JSONL для batch API та Kafka, очікує фіналізації вікон Spark |
-| Дані звіту DPC ЛР4 | `python experiments/prepare_dpc_report.py` | генерує Parquet та незалежний еталон у спільному томі |
+| Дані звіту DPC ЛР4 | автоматично сервісом `spark-data-init` під час старту профілю `spark`; вручну: `python experiments/prepare_dpc_report.py` | генерує 100 000 синтетичних Parquet-сканувань, довідник і незалежний еталон у спільному томі; це не реальні Kafka-проходи |
 | DPC ЛР1 під навантаженням | `python experiments/test_dpc_queue_full.py` | паралельний клієнт вимірює `/health` за повної черги; зазначте фактичні `WORKERS`, `QUEUE_CAPACITY` та `DPC_LOAD_CLIENTS` (типово 4, 50, 20); сектор `DPC_LOAD_SECTOR` типово `e2e-sector-jazz` |
 | DPC ЛР2 чисельний розрахунок | `python experiments/check_teacher_compute.py` | живі запити для `n=5 000 000`, 1/2/4 workers та режимів `none`/`lock`/`local` |
 

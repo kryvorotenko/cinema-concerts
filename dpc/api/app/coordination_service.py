@@ -5,7 +5,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, Field
 
-from . import db
+from . import db, waitlist_repository
 from .problems import Problem
 
 
@@ -63,6 +63,14 @@ async def join_waitlist(payload: WaitlistInput):
             if row is None:
                 raise Problem(409, "waitlist-conflict", "Waitlist entry already exists")
     return {"waitlist_id": payload.waitlist_id, "status": "waiting"}
+
+
+async def list_waitlist():
+    return await waitlist_repository.list_entries()
+
+
+async def list_buyers():
+    return await waitlist_repository.list_buyers()
 
 
 async def receive_web_reserve(payload: ReserveInput):

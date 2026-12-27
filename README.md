@@ -104,14 +104,20 @@ python experiments/check_openapi_examples.py
 python experiments/check_openapi_runtime.py
 ```
 
-Перед перевіркою DPC ЛР4/5 на чистому томі запустіть профіль `spark`, а потім
-підготуйте вхідні дані для обох API:
+Профіль `spark` автоматично готує синтетичний Parquet-набір DPC ЛР4 (100 000
+сканувань), його довідник і незалежний еталон у сервісі `spark-data-init` до
+запуску Spark runner. Дані генеруються один раз у спільний том `data` і
+зберігаються між перезапусками. Це лабораторний набір, він не містить реальних
+проходів із Kafka. Потокова панель DPC ЛР5, як і раніше, потребує окремого
+вхідного JSONL, який подає команда:
 
 ```powershell
 docker compose --profile spark up -d --build
-python experiments/prepare_dpc_report.py
 python experiments/prepare_dpc_panel.py
 ```
+
+Щоб вручну перевідтворити Parquet-набір, виконайте
+`python experiments/prepare_dpc_report.py`.
 
 Під час `POST /v1/reports/main/refresh` Spark створює незалежний Python-еталон
 для тих самих Parquet-даних і публікує його разом зі звітом. На чистому томі
@@ -193,6 +199,8 @@ SQL-перевірка відкочує свої тестові дані. Роз
 
 API приймає `POST /v1/scans` із Bearer-токеном, повертає 202 та виконує перевірку білета у пулі `WORKERS`. `GET /v1/scans/{scan_id}` показує `queued`, `processing`, `done`, `rejected` або `failed`; `GET /v1/sector/{sector_id}` показує місткість і кількість усередині. Повна черга повертає 429 з `Retry-After: 1`. Ключ погашення — `ticket_id`, тому інший `scan_id` для вже перевіреного білета повертає збережене рішення.
 
+DPC-клієнт використовує списки `GET /v1/performances` і `GET /v1/sectors` для випадаючих полів сеансу й сектора на сторінках сканування, заповненості та черги очікування. Варіанти воріт A/B/C — швидкий вибір у UI; пункт «Інші…» приймає власну назву, бо окремого довідника воріт у БД немає.
+
 Типовий `TICKET_CHECK_MODE=web` звертається до `GET /v1/tickets/{code}` Web-сервісу; передається `ticket_id`, якщо окремий `ticket_code` не задано. Для ізольованих дослідів є `TICKET_CHECK_MODE=fixture`, який читає лише підготовлені білети з БД. Вимоги до відповіді Web та команди дослідів: [DPC LR1](docs/contracts/DPC-LR1.md). Режим `RESOURCE_MODE=unprotected` дозволений лише разом із fixture і тільки для `dpc-test-` секторів.
 
 ## DPC ЛР2
@@ -214,4 +222,6 @@ Kafka. [ЛР4](dpc/docs/LAB4.md), [ЛР5](dpc/docs/LAB5.md).
 ## DPC ЛР6
 
 Два координатори використовують etcd lease до 5 с і реєструють покоління на ресурсі призначень. API атомарно перевіряє fencing generation, призначає заздалегідь зарезервоване Web повернене місце покупцю черги та пише history. Локальний дослід показав failover і відхилення старого покоління; живий Web reserve → DPC assignment → Web ticket перевірено двічі на одному місці. [Контракт](docs/contracts/DPC-LR6.md).
+
+DPC UI показує поточні записи черги через `GET /v1/waitlist`; кнопка «Оновити чергу» перечитує стани `waiting` та `assigned`, а після додавання покупця список оновлюється автоматично.
 

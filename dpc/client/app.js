@@ -33,6 +33,87 @@ function form(id, result, action) {
 $("token").value = getToken();
 $("token").addEventListener("input", event => setToken(event.target.value));
 
+const performances = [];
+const sectors = [];
+const buyers = [];
+function dateLabel(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.valueOf()) ? value : date.toLocaleString("uk-UA", {dateStyle: "medium", timeStyle: "short"});
+}
+function performanceLabel(item) {
+    return `${item.event_title} · ${item.venue_name} · ${dateLabel(item.starts_at)} (${item.performance_id})`;
+}
+function sectorLabel(item) {
+    return `${item.name} · ${item.inside}/${item.capacity} зайнято (${item.id})`;
+}
+function replaceOptions(select, items, label, emptyText) {
+    select.replaceChildren(new Option(items.length ? "Оберіть зі списку" : emptyText, ""));
+    for (const item of items) select.add(new Option(label(item), item.value));
+}
+function fillPerformanceOptions() {
+    const items = performances.map(item => ({...item, value: item.performance_id}));
+    for (const select of [$("scanForm").elements.performance, $("waitlistForm").elements.performance]) {
+        replaceOptions(select, items, performanceLabel, "Сеансів не знайдено");
+    }
+}
+function fillSectorOptions() {
+    const selectedPerformance = $("scanForm").elements.performance.value;
+    const items = sectors.filter(item => !selectedPerformance || item.performance_id === selectedPerformance)
+        .map(item => ({...item, value: item.id}));
+    const select = $("scanForm").elements.sector;
+    replaceOptions(select, items, sectorLabel, selectedPerformance ? "Секторів для цього сеансу не знайдено" : "Секторів не знайдено");
+    select.disabled = items.length === 0;
+    replaceOptions($("sectorForm").elements.sector, sectors.map(item => ({...item, value: item.id})),
+        item => `${item.event_title} · ${item.name} · ${item.inside}/${item.capacity} (${item.id})`, "Секторів не знайдено");
+}
+$("scanForm").elements.performance.addEventListener("change", fillSectorOptions);
+$("scanForm").elements.gate.addEventListener("change", event => {
+    const custom = event.target.value === "__other";
+    $("customGateLabel").hidden = !custom;
+    $("customGateLabel").querySelector("input").required = custom;
+});
+async function loadCatalogs() {
+    try {
+        const [performanceReply, sectorReply] = await Promise.all([
+            call("GET", "/v1/performances"), call("GET", "/v1/sectors"),
+        ]);
+        performances.splice(0, performances.length, ...(performanceReply.data.items ?? []));
+        sectors.splice(0, sectors.length, ...(sectorReply.data.items ?? []));
+        fillPerformanceOptions();
+        fillSectorOptions();
+    } catch (error) {
+        for (const select of [$("scanForm").elements.performance, $("waitlistForm").elements.performance,
+            $("scanForm").elements.sector, $("sectorForm").elements.sector]) {
+            select.replaceChildren(new Option("Не вдалося завантажити список", ""));
+            select.disabled = true;
+        }
+        message("scanResult", `Не вдалося завантажити сеанси та сектори: ${errorText(error)}`, "error");
+    }
+}
+void loadCatalogs();
+
+async function loadBuyers() {
+    const select = $("waitlistForm").elements.buyer;
+    select.disabled = true;
+    select.replaceChildren(new Option("Завантажуємо покупців…", ""));
+    try {
+        const {data} = await call("GET", "/v1/buyers");
+        buyers.splice(0, buyers.length, ...(data.items ?? []));
+        select.replaceChildren(new Option(buyers.length ? "Оберіть покупця" : "Покупців не знайдено", ""));
+        for (const buyer of buyers) {
+            select.add(new Option(`${buyer.buyer_name} · ${buyer.buyer_role} (${buyer.buyer_id})`, buyer.buyer_id));
+        }
+        select.disabled = buyers.length === 0;
+        const defaultBuyer = buyers.find(buyer => buyer.buyer_id === "usr-bob");
+        if (defaultBuyer) select.value = defaultBuyer.buyer_id;
+    } catch (error) {
+        select.replaceChildren(new Option("Не вдалося завантажити покупців", ""));
+        select.disabled = true;
+        message("waitlistResult", `Не вдалося завантажити покупців: ${errorText(error)}`, "error");
+    }
+}
+void loadBuyers();
+
 const reasons = {
     accepted: "Прохід зафіксовано.", invalid_ticket: "Квиток недійсний або не знайдений.",
     wrong_performance: "Квиток належить іншому виконанню.", sector_full: "Сектор заповнений.",
@@ -76,7 +157,8 @@ async function submitScan(payload) {
 }
 form("scanForm", "scanResult", data => submitScan({
     scan_id: newKey(), ticket_id: data.get("ticket").trim(),
-    gate: data.get("gate").trim(), sector_id: data.get("sector").trim(), event_time: new Date().toISOString(),
+    gate: (data.get("gate") === "__other" ? data.get("custom_gate") : data.get("gate")).trim(),
+    sector_id: data.get("sector"), event_time: new Date().toISOString(),
 }));
 $("retryScan").onclick = () => lastScan && submitScan(lastScan);
 form("lookupForm", "scanResult", async data => {
@@ -111,7 +193,39 @@ form("waitlistForm", "waitlistResult", async data => {
     }});
     message("waitlistResult", `Покупця додано до черги. ID: ${result.waitlist_id}`, "success");
     details("waitlistDetails", result);
+    await loadWaitlist();
 });
+
+async function loadWaitlist() {
+    message("waitlistListResult", "Завантажуємо чергу…");
+    try {
+        const {data} = await call("GET", "/v1/waitlist");
+        const items = data.items ?? [];
+        const rows = $("waitlistRows");
+        rows.replaceChildren();
+        if (items.length === 0) {
+            const row = rows.insertRow();
+            const cell = row.insertCell();
+            cell.colSpan = 5;
+            cell.textContent = "Черга порожня.";
+        }
+        for (const item of items) {
+            const row = rows.insertRow();
+            const buyer = row.insertCell();
+            buyer.textContent = `${item.buyer_name} (${item.buyer_id})`;
+            const performance = row.insertCell();
+            performance.textContent = `${item.event_title} · ${dateLabel(item.starts_at)} · ${item.performance_id}`;
+            row.insertCell().textContent = item.status === "waiting" ? "Очікує" : "Місце призначено";
+            row.insertCell().textContent = dateLabel(item.created_at);
+            row.insertCell().textContent = item.waitlist_id;
+        }
+        message("waitlistListResult", `У черзі записів: ${items.length}.`, "success");
+    } catch (error) {
+        message("waitlistListResult", errorText(error), "error");
+    }
+}
+$("refreshWaitlist").onclick = loadWaitlist;
+void loadWaitlist();
 
 for (const button of document.querySelectorAll("[data-path]")) {
     button.onclick = async () => {

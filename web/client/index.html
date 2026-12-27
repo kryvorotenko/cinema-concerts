@@ -20,6 +20,7 @@
         .seat.free { background: #e6f4ea; }
         .seat.taken { background: #ddd; color: #888; }
         .seat.chosen { background: #fde68a; font-weight: bold; }
+        .seat-related { display: none !important; }
     </style>
 </head>
 <body>
@@ -46,12 +47,12 @@
         <legend>Виконання й категорії</legend>
         <label>Виконання <select id="performance"></select></label>
         <table>
-            <thead><tr><th>Категорія</th><th>Ціна</th><th>Вільно</th><th>Місць</th><th></th></tr></thead>
+            <thead><tr><th>Категорія</th><th>Ціна</th><th>Вільно</th><th class="seat-related">Місць</th><th></th></tr></thead>
             <tbody id="categories"></tbody>
         </table>
     </fieldset>
 
-    <fieldset id="seatMap" hidden>
+    <fieldset id="seatMap" class="seat-related" hidden>
         <legend>Схема місць</legend>
         <div id="seatRows"></div>
         <p id="chosenInfo" class="muted"></p>
@@ -62,7 +63,7 @@
         <legend>Мої утримання</legend>
         <button id="reload">Оновити</button>
         <table>
-            <thead><tr><th>Id</th><th>Категорія</th><th>Місць</th><th>Місця</th><th>Статус</th><th>Квиток (ID / код / статус)</th><th>До</th><th>Сума</th></tr></thead>
+            <thead><tr><th>Id</th><th>Категорія</th><th class="seat-related">Місць</th><th class="seat-related">Місця</th><th>Статус</th><th>Квиток (ID / код / статус)</th><th>До</th><th>Сума</th></tr></thead>
             <tbody id="holds"></tbody>
         </table>
         <p id="count" class="muted"></p>
@@ -165,16 +166,20 @@
                 cell(row, `${c.available} / ${c.capacity}`);
                 const seats = document.createElement("input");
                 seats.type = "number"; seats.min = 1; seats.value = 1; seats.style.width = "4rem";
-                row.insertCell().appendChild(seats);
+                seats.className = "seat-related";
+                const seatCell = row.insertCell();
+                seatCell.className = "seat-related";
+                seatCell.appendChild(seats);
                 const cellActions = row.insertCell();
                 const button = document.createElement("button");
                 button.textContent = "Утримати";
                 button.dataset.holdAction = "";
                 button.disabled = holdBusy || pending !== null;
-                button.onclick = () => hold({category_id: c.id, seats: Number(seats.value)}, crypto.randomUUID());
+                button.onclick = () => hold({category_id: c.id, seats: 1}, crypto.randomUUID());
                 cellActions.appendChild(button);
                 if (explicitSeats) {
                     const choose = document.createElement("button");
+                    choose.className = "seat-related";
                     choose.textContent = "Обрати місця";
                     choose.onclick = () => openSeatMap(c).catch(report);
                     cellActions.appendChild(choose);
@@ -243,7 +248,9 @@
                 cell(row, h.id);
                 cell(row, h.category_id);
                 cell(row, h.seats);
+                row.cells[row.cells.length - 1].className = "seat-related";
                 cell(row, (h.places ?? []).map((p) => `${p.row}${p.number}`).join(", "));
+                row.cells[row.cells.length - 1].className = "seat-related";
                 cell(row, h.status);
                 cell(row, h.ticket ? `${h.ticket.id} / ${h.ticket.code} / ${h.ticket.status}` : "Ще не випущено");
                 cell(row, h.status === "held" ? when(h.expires_at) : "");

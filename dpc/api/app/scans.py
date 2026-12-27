@@ -32,3 +32,13 @@ async def get_scan(scan_id: str):
 @router.get("/sector/{sector_id}")
 async def get_sector(sector_id: str):
     return await scan_service.get_sector(sector_id)
+
+
+@router.get("/performances")
+async def list_performances():
+    return {"items": await scan_service.list_performances()}
+
+
+@router.get("/sectors")
+async def list_sectors():
+    return {"items": await scan_service.list_sectors()}

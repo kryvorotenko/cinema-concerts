@@ -49,6 +49,35 @@ async def get_sector(sector_id: str) -> dict | None:
         )).fetchone()
 
 
+async def list_sectors() -> list[dict]:
+    async with db.connection() as conn:
+        cursor = await conn.execute("""
+            SELECT s.id, s.screening_id AS performance_id, s.name,
+                   s.capacity, s.inside, e.title AS event_title,
+                   v.name AS venue_name, p.starts_at
+            FROM sectors s
+            JOIN screenings p ON p.id=s.screening_id
+            JOIN events e ON e.id=p.event_id
+            JOIN venues v ON v.id=p.venue_id
+            ORDER BY p.starts_at, e.title, s.name, s.id
+        """)
+        return await cursor.fetchall()
+
+
+async def list_performances() -> list[dict]:
+    async with db.connection() as conn:
+        cursor = await conn.execute("""
+            SELECT p.id AS performance_id, e.title AS event_title,
+                   e.kind AS event_kind, v.name AS venue_name, p.starts_at
+            FROM screenings p
+            JOIN events e ON e.id=p.event_id
+            JOIN venues v ON v.id=p.venue_id
+            WHERE p.status='scheduled'
+            ORDER BY p.starts_at, e.title, p.id
+        """)
+        return await cursor.fetchall()
+
+
 async def create_or_replay(payload: ScanInput, ticket_code: str) -> str | None:
     """Return existing state, or None when a new queued scan was committed."""
     async with db.connection() as conn:

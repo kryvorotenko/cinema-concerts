@@ -15,6 +15,16 @@ async def join_waitlist(payload: WaitlistInput):
     return await coordination_service.join_waitlist(payload)
 
 
+@router.get("/waitlist")
+async def list_waitlist():
+    return {"items": await coordination_service.list_waitlist()}
+
+
+@router.get("/buyers")
+async def list_buyers():
+    return {"items": await coordination_service.list_buyers()}
+
+
 @web_router.post("/reserves", status_code=201)
 async def receive_web_reserve(payload: ReserveInput):
     return await coordination_service.receive_web_reserve(payload)

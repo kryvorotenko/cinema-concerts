@@ -152,3 +152,11 @@ async def get_sector(sector_id: str):
         raise Problem(404, "sector-not-found", "Sector not found")
     row["invariant_ok"] = 0 <= row["inside"] <= row["capacity"]
     return row
+
+
+async def list_sectors():
+    return await scan_repository.list_sectors()
+
+
+async def list_performances():
+    return await scan_repository.list_performances()

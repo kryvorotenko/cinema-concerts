@@ -18,6 +18,8 @@
 
 `GET /v1/scans/{id}` повертає запис з `state`, `decision`, `error_code` та UTC часовими полями. `done` означає прохід, `rejected` — предметне рішення (`invalid_ticket`, `wrong_performance`, `sector_full`), `failed` — технічну помилку. `GET /v1/sector/{id}`: `id`, `performance_id`, `capacity`, `inside`. `/health` не чекає БД; `/metrics` містить `queue_length`, `queue_capacity`, `workers_busy`, `scans_refused_total`.
 
+Для DPC UI довідники `GET /v1/performances` та `GET /v1/sectors` повертають варіанти із назвами подій і майданчиків, часом початку та зайнятістю. Вони потребують того самого Bearer-токена. У таблицях немає сутності/довідника воріт, тому UI пропонує A/B/C і дозволяє ввести іншу назву; API як і раніше приймає непорожній рядок `gate`.
+
 Контракт відповіді Web `GET /v1/tickets/{code}` для сервісного Bearer `WEB_API_TOKEN`: HTTP 200 JSON `{ "ticket_id": "...", "performance_id": "...", "valid": true }`; HTTP 404 для невідомого коду. Інші 4xx/5xx або timeout є технічною помилкою сканування. Web має гарантувати, що `performance_id=screenings.id`, `ticket_id=tickets.id` і `valid` враховує статус ticket/booking. DPC не змінює Web tickets. Інтеграція з реалізованим Web ticket API перевірена в `experiments/test_web_dpc_e2e.py`.
 
 У захищеному режимі PostgreSQL advisory transaction lock на `ticket_id` серіалізує повтори, `SELECT ... FOR UPDATE` на `sectors` серіалізує різні білети. Перевірка+зміна `inside`, запис `processed_effects` і фінальне рішення scan — одна транзакція. HTTP/Web перевірка (у fixture режимі затримка 100–500 мс) виконується до неї. Навчальний unsafe режим на `dpc-test-` секторах читає `inside` без row lock і робить update за старим значенням, щоб відтворити гонку; на спільних секторах він відхиляється.

@@ -212,6 +212,42 @@ components:
           type: boolean
 paths:
   /v1/waitlist:
+    get:
+      security:
+      - bearerAuth: []
+      summary: List waitlist entries
+      description: Returns waiting and assigned buyers ordered FIFO within each status.
+      operationId: list_v1_waitlist
+      responses:
+        '200':
+          description: Current waitlist entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [waitlist_id, performance_id, event_title, starts_at, buyer_id, buyer_name, status, created_at]
+                      properties:
+                        waitlist_id: {type: string}
+                        performance_id: {type: string}
+                        event_title: {type: string}
+                        starts_at: {type: string, format: date-time}
+                        buyer_id: {type: string}
+                        buyer_name: {type: string}
+                        status: {type: string, enum: [waiting, assigned]}
+                        created_at: {type: string, format: date-time}
+                        web_reserve_id: {type: [string, 'null']}
+        '401':
+          description: Bearer token missing or invalid
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
     post:
       security:
       - bearerAuth: []
@@ -253,6 +289,36 @@ paths:
           content: *id001
       operationId: post_v1_waitlist
       summary: POST /v1/waitlist
+  /v1/buyers:
+    get:
+      security:
+      - bearerAuth: []
+      summary: List buyers for DPC UI
+      operationId: list_v1_buyers
+      responses:
+        '200':
+          description: Buyers available for the waitlist form
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [buyer_id, buyer_name, buyer_role]
+                      properties:
+                        buyer_id: {type: string}
+                        buyer_name: {type: string}
+                        buyer_role: {type: string}
+        '401':
+          description: Bearer token missing or invalid
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/coordinator:
     get:
       security:
@@ -518,6 +584,71 @@ paths:
           content: *id001
       operationId: get_v1_sector_sector_id
       summary: GET /v1/sector/{sector_id}
+  /v1/performances:
+    get:
+      tags: [scans]
+      summary: List scheduled performances for selector controls
+      description: Returns scheduled performances with event, venue and start time for user interfaces.
+      operationId: list_v1_performances
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Available performance choices
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [performance_id, event_title, event_kind, venue_name, starts_at]
+                      properties:
+                        performance_id: {type: string}
+                        event_title: {type: string}
+                        event_kind: {type: string, enum: [cinema, concert]}
+                        venue_name: {type: string}
+                        starts_at: {type: string, format: date-time}
+        '401':
+          description: Bearer token missing or invalid
+          content: *id001
+  /v1/sectors:
+    get:
+      tags: [scans]
+      summary: List sectors for selector controls
+      description: Returns sectors with performance, venue, capacity and occupancy metadata for selector controls.
+      operationId: list_v1_sectors
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Available sector choices
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, performance_id, name, capacity, inside, event_title, venue_name, starts_at]
+                      properties:
+                        id: {type: string}
+                        performance_id: {type: string}
+                        name: {type: string}
+                        capacity: {type: integer, minimum: 0}
+                        inside: {type: integer, minimum: 0}
+                        event_title: {type: string}
+                        venue_name: {type: string}
+                        starts_at: {type: string, format: date-time}
+        '401':
+          description: Bearer token missing or invalid
+          content: *id001
   /v1/reports/main/refresh:
     post:
       security:
